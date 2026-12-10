@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "@fontsource/inter/300.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/dm-serif-display/400.css";
+
+@custom-variant dark (&:where([data-theme=greatdate-dark], [data-theme=greatdate-dark] *));
+
+@plugin "daisyui" {
+  themes: greatdate-light --default, greatdate-dark --prefersdark;
+}
+
+/* ---------- Great Date themes (Brand File, Part 5) ---------- */
+@plugin "daisyui/theme" {
+  name: "greatdate-light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f4f1ec;
+  --color-base-300: #e9e2d7;
+  --color-base-content: #1e2a3a;
+  --color-primary: #7a1f3d;
+  --color-primary-content: #ffffff;
+  --color-secondary: #7b3f1e;
+  --color-secondary-content: #ffffff;
+  --color-accent: #e2725b;
+  --color-accent-content: #1e2a3a;
+  --color-neutral: #4a2311;
+  --color-neutral-content: #f6ead7;
+  --color-info: #2f6fb0;
+  --color-info-content: #ffffff;
+  --color-success: #2e8b57;
+  --color-success-content: #ffffff;
+  --color-warning: #d98e04;
+  --color-warning-content: #1e2a3a;
+  --color-error: #c0392b;
+  --color-error-content: #ffffff;
+  --radius-selector: 9999px;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "greatdate-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1c0f08;
+  --color-base-200: #0f0a08;
+  --color-base-300: #4a2311;
+  --color-base-content: #f6ead7;
+  --color-primary: #e2725b;
+  --color-primary-content: #0f0a08;
+  --color-secondary: #c47a3d;
+  --color-secondary-content: #0f0a08;
+  --color-accent: #e8a64b;
+  --color-accent-content: #0f0a08;
+  --color-neutral: #4a2311;
+  --color-neutral-content: #f6ead7;
+  --color-info: #6fa3d8;
+  --color-info-content: #0f0a08;
+  --color-success: #4fb07a;
+  --color-success-content: #0f0a08;
+  --color-warning: #e8a64b;
+  --color-warning-content: #0f0a08;
+  --color-error: #e06a5c;
+  --color-error-content: #0f0a08;
+  --radius-selector: 9999px;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* ---------- Design tokens ---------- */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "DM Serif Display", ui-serif, Georgia, serif;
+
+  --color-deep-date: #4a2311;
+  --color-wine: #7a1f3d;
+  --color-medjool: #7b3f1e;
+  --color-caramel: #c47a3d;
+  --color-honey: #e8a64b;
+  --color-coral: #e2725b;
+  --color-cream: #f6ead7;
+  --color-palm: #4f7942;
+  --color-ink: #1e2a3a;
+  --color-mist: #6b7280;
+  --color-linen: #f4f1ec;
+  --color-night: #0f0a08;
+
+  --animate-breathe: breathe 1.2s ease-in-out infinite;
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-shimmer: shimmer 2.6s ease-in-out infinite;
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes shimmer {
+    0% { transform: translateX(-120%); }
+    60%, 100% { transform: translateX(220%); }
+  }
+}
+
+@layer utilities {
+  .bg-gd-gradient {
+    background: linear-gradient(135deg, #4a2311 0%, #7a1f3d 18%, #7b3f1e 36%, #c47a3d 54%, #e8a64b 70%, #e2725b 86%, #f6ead7 100%);
+  }
+  .bg-gd-gradient-soft {
+    background: linear-gradient(135deg, #4a2311 0%, #7a1f3d 35%, #7b3f1e 60%, #c47a3d 100%);
+  }
+  .text-gd-gradient {
+    background: linear-gradient(135deg, #7a1f3d 0%, #c47a3d 50%, #e2725b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .shadow-candle {
+    box-shadow: 0 8px 24px rgba(226, 114, 91, 0.35);
+  }
+}
+
+/* ---------- Base ---------- */
+html { -webkit-tap-highlight-color: transparent; }
+body { @apply bg-base-200 text-base-content font-sans antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-serif); font-weight: 400; }
+
+/* Visible focus: 3px Caramel ring, 2px offset, never removed */
+:focus-visible {
+  outline: 3px solid #c47a3d !important;
+  outline-offset: 2px !important;
+}
+
+/* Brand micro-interactions */
+.btn { transition: transform 200ms ease-out, box-shadow 200ms ease-out, background-color 200ms; }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(226, 114, 91, 0.35); }
+.btn:active { transform: scale(0.97); }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--color-primary); }
+
+.shimmer { position: relative; overflow: hidden; isolation: isolate; }
+.shimmer::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(100deg, transparent 20%, rgba(232, 166, 75, 0.55) 50%, transparent 80%);
+  animation: var(--animate-shimmer);
+}
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .shimmer::after, .marquee-track { animation: none !important; }
+}

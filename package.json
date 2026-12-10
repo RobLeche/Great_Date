@@ -1,0 +1,27 @@
+{
+  "name": "great-date",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @greatdate/web",
+    "build": "npm run build -w @greatdate/web",
+    "preview": "npm run preview -w @greatdate/web",
+    "typecheck": "npm run typecheck -w @greatdate/web && tsc -p netlify/functions/tsconfig.json --noEmit",
+    "lint": "npm run lint -w @greatdate/web"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^6.2.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3"
+  }
+}

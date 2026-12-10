@@ -1,0 +1,10 @@
+{
+  "name": "Great Date",
+  "short_name": "Great Date",
+  "description": "One plan. Tonight. Done.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F1EC",
+  "theme_color": "#7A1F3D",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

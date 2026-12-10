@@ -1,0 +1,176 @@
+import type { Itinerary, Place, PlanRequest, Stop } from "./types";
+import { estimateCost, fetchPlaces } from "./overpass";
+import { getDayContext } from "./weather";
+import { planLocally, retime, summaryFor } from "./planner";
+import { distanceKm } from "./geo";
+import { uid } from "./storage";
+
+export interface Movie {
+  id: number;
+  title: string;
+  overview: string;
+  poster: string | null;
+  rating: number;
+  releaseDate: string;
+}
+
+async function getJSON<T>(url: string, timeoutMs = 8000): Promise<T | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctl.signal });
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export async function fetchEvents(lat: number, lon: number, date: string, days = 1) {
+  const data = await getJSON<{ configured: boolean; events: Place[] }>(`/api/events?lat=${lat}&lon=${lon}&date=${date}&days=${days}`);
+  return {
+    configured: !!data?.configured,
+    events: (data?.events ?? []).map((e) => ({ ...e, distanceKm: distanceKm({ lat, lon }, e) })),
+  };
+}
+
+export async function fetchMovies(region = "US") {
+  const data = await getJSON<{ configured: boolean; movies: Movie[] }>(`/api/movies?region=${region}`);
+  return { configured: !!data?.configured, movies: data?.movies ?? [] };
+}
+
+/** Pick a compact, varied candidate list for the AI planner: nearest few per category. */
+function candidatesFor(places: Place[], avoid: Set<string>) {
+  const per: Record<string, number> = { restaurant: 18, bar: 14, cafe: 8, dessert: 8, culture: 10, cinema: 4, activity: 8, scenic: 12, event: 10 };
+  const byCat = new Map<string, Place[]>();
+  for (const p of [...places].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0))) {
+    if (avoid.has(p.id)) continue;
+    const list = byCat.get(p.category) ?? [];
+    if (list.length < (per[p.category] ?? 6)) list.push(p);
+    byCat.set(p.category, list);
+  }
+  return [...byCat.values()].flat();
+}
+
+export interface PlanOptions {
+  history?: string[];
+  avoidIds?: string[];
+  shuffle?: number;
+  preferAI?: boolean;
+  onStatus?: (s: string) => void;
+}
+
+/**
+ * The full planning pipeline:
+ * real places (OSM) + events (Ticketmaster, if configured) + weather/sunset
+ * -> AI planner (Claude, if configured) -> fallback to the local planner.
+ */
+export async function createPlan(req: PlanRequest, opts: PlanOptions = {}): Promise<Itinerary> {
+  const { lat, lon } = req.location;
+  opts.onStatus?.("Scouting spots near you…");
+  const [places, day, ev] = await Promise.all([
+    fetchPlaces(lat, lon),
+    getDayContext(lat, lon, req.date),
+    fetchEvents(lat, lon, req.date),
+  ]);
+  const all = [...places, ...ev.events.filter((e) => e.startsAt?.startsWith(req.date))];
+  if (all.length < 3) throw new Error("Nothing matches that yet. Try a bigger city nearby or a different location.");
+
+  const ctx = { ...day, places: all, history: opts.history, avoidIds: opts.avoidIds, shuffle: opts.shuffle };
+
+  if (opts.preferAI !== false) {
+    opts.onStatus?.("Finding the quiet corner booth…");
+    const ai = await planWithAI(req, ctx.places, day, opts.avoidIds ?? []);
+    if (ai) return ai;
+  }
+  opts.onStatus?.("Lining up the night…");
+  return planLocally(req, ctx);
+}
+
+async function planWithAI(
+  req: PlanRequest,
+  places: Place[],
+  day: { sunset?: string; weather?: Itinerary["weather"] },
+  avoidIds: string[],
+): Promise<Itinerary | null> {
+  const candidates = candidatesFor(places, new Set(avoidIds));
+  const byId = new Map(candidates.map((p) => [p.id, p]));
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 28000);
+  try {
+    const res = await fetch("/api/plan-date", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        request: req,
+        sunset: day.sunset,
+        weather: day.weather,
+        avoidIds,
+        candidates: candidates.map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          kind: p.kind,
+          priceLevel: p.priceLevel,
+          estCost: estimateCost(p),
+          distanceKm: Math.round((p.distanceKm ?? 0) * 10) / 10,
+          tags: p.tags,
+          cuisine: p.cuisine,
+          startsAt: p.startsAt,
+        })),
+      }),
+    });
+    if (!res.ok) return null;
+    const { plan } = (await res.json()) as {
+      plan: {
+        title: string;
+        tips: string[];
+        stops: { placeId: string; label: string; time: string; durationMin: number; estCost: number; why: string; alternativeIds: string[] }[];
+      };
+    };
+    const stops: Stop[] = plan.stops.flatMap((s) => {
+      const place = byId.get(s.placeId);
+      if (!place) return [];
+      const alternatives = s.alternativeIds.map((id) => byId.get(id)).filter((p): p is Place => !!p);
+      // top up Plan B options from the same category
+      for (const p of candidates) {
+        if (alternatives.length >= 3) break;
+        if (p.category === place.category && p.id !== place.id && !alternatives.includes(p)) alternatives.push(p);
+      }
+      return [
+        {
+          id: uid("s-"),
+          time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : req.startTime,
+          durationMin: Math.min(Math.max(s.durationMin, 20), 240),
+          label: s.label,
+          place,
+          estCost: Math.max(0, Math.round(s.estCost)),
+          why: s.why,
+          alternatives,
+        },
+      ];
+    });
+    if (!stops.length) return null;
+    return {
+      id: uid("it-"),
+      title: plan.title,
+      summary: summaryFor(stops, req),
+      createdAt: new Date().toISOString(),
+      request: req,
+      stops,
+      sunset: day.sunset,
+      weather: day.weather,
+      source: "ai",
+      tips: plan.tips.slice(0, 4),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export { retime };

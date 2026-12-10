@@ -30,7 +30,9 @@ export default async (req: Request) => {
   const { id } = (await req.json().catch(() => ({}))) as { id?: string };
   if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "id required" }, 400);
 
-  const headers = { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json" };
+  // New-style secret keys (sb_secret_...) go only in the apikey header; legacy service_role JWTs also need Authorization.
+  const headers: Record<string, string> = { apikey: service, "Content-Type": "application/json" };
+  if (!service.startsWith("sb_")) headers.Authorization = `Bearer ${service}`;
   const rowRes = await fetch(`${url}/rest/v1/reviews?id=eq.${id}&select=id,text,place_name,moderation_status`, { headers });
   const [row] = (await rowRes.json()) as { id: string; text: string; place_name: string; moderation_status: string }[];
   if (!row) return json({ error: "Not found" }, 404);

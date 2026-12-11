@@ -72,6 +72,42 @@ function classify(label: string): { category: Category; kind: string } | null {
   return null;
 }
 
+/* ------------------------------ Not-a-date-spot filter ------------------------------ */
+// Supermarkets, big-box stores and food shops often carry "bakery"/"deli"/"food" tags. Drop them.
+const STORE_TYPES = [
+  "supermarket",
+  "grocery_store",
+  "department_store",
+  "discount_store",
+  "convenience_store",
+  "warehouse_store",
+  "wholesaler",
+  "butcher_shop",
+  "food_store",
+  "market",
+  "liquor_store",
+  "drugstore",
+  "pharmacy",
+  "gas_station",
+  "shopping_mall",
+  "hypermarket",
+  "asian_grocery_store",
+];
+// Words that mean "store", not "place to eat" (kept narrow so restaurants named "... Fish Market" survive).
+const STORE_WORDS =
+  /\b(supermarket|super market|super ?center|grocery|groceries|hypermarket|wholesale club|warehouse club|butcher shop|meat market|meat (and|&) fish|convenience store|gas station|pharmacy|drug ?store|liquor store|food mart|mini ?mart|department store)\b/i;
+// Big chains: only when the whole name is the chain (optionally + "Supercenter", "Market", "#123", "at X Plaza"...).
+const STORE_CHAINS =
+  /^(walmart|target|publix|costco|sam'?s club|bj'?s|kroger|aldi|lidl|whole foods|trader joe'?s|sprouts|winn[- ]?dixie|safeway|albertsons|food lion|giant|h-?e-?b|meijer|wegmans|stop ?& ?shop|harris teeter|ralphs|vons|the fresh market|fresh market|save ?a ?lot|piggly wiggly|cvs|walgreens|rite aid|7-?eleven|wawa|circle k|racetrac|speedway|shell|chevron|exxon|mobil|dollar general|dollar tree|family dollar|big lots|kmart|macy'?s|kohl'?s|tj ?maxx|marshalls|ross|home depot|lowe'?s|best buy|ikea|sedano'?s|bravo|fresco y m[aá]s|presidente)(\s+(supercenter|super ?market|neighborhood market|market(place)?|grocery|pharmacy|wholesale|express|fuel|gas|store|stores|dress for less|supermarkets?|#?\d+|at\b|-|–|\().*)?$/i;
+// Strong signals in Google's type list; anything here means it's a store, even if it also has a bakery.
+const STRONG_STORE_TYPES = ["supermarket", "grocery_store", "department_store", "discount_store", "warehouse_store", "hypermarket", "gas_station", "convenience_store", "wholesaler"];
+
+function isStore(name: string, primaryType = "", types: string[] = []) {
+  if (STORE_TYPES.includes(primaryType)) return true;
+  if (types.some((t) => STRONG_STORE_TYPES.includes(t))) return true;
+  return STORE_CHAINS.test(name.trim()) || STORE_WORDS.test(name);
+}
+
 function cdnHeaders(cacheSeconds: number) {
   return {
     "Content-Type": "application/json",
@@ -137,20 +173,24 @@ interface GooglePlace {
 }
 
 async function googleNearby(key: string, lat: number, lon: number, types: string[]): Promise<GooglePlace[]> {
-  const call = (includedTypes: string[]) =>
+  const call = (includedTypes: string[], excludedTypes: string[]) =>
     fetch("https://places.googleapis.com/v1/places:searchNearby", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": GOOGLE_FIELDS },
       body: JSON.stringify({
         includedTypes,
+        excludedTypes,
+        excludedPrimaryTypes: excludedTypes,
         maxResultCount: 20,
         rankPreference: "POPULARITY",
         locationRestriction: { circle: { center: { latitude: lat, longitude: lon }, radius: RADIUS_M } },
       }),
     });
-  let res = await call(types);
-  // An unsupported type makes the whole request fail; retry with just the main type.
-  if (res.status === 400 && types.length > 1) res = await call(types.slice(0, 1));
+  const exclude = STORE_TYPES.filter((t) => !types.includes(t));
+  let res = await call(types, exclude);
+  // An unsupported type makes the whole request fail; retry with the core types only.
+  if (res.status === 400) res = await call(types, ["supermarket", "grocery_store", "department_store", "convenience_store", "gas_station"]);
+  if (res.status === 400 && types.length > 1) res = await call(types.slice(0, 1), ["supermarket", "grocery_store"]);
   if (!res.ok) throw new Error(`google ${res.status}`);
   return ((await res.json()) as { places?: GooglePlace[] }).places ?? [];
 }
@@ -161,6 +201,7 @@ async function fromGoogle(key: string, lat: number, lon: number): Promise<Place[
   if (!ok.length && groups.every((g) => g.status === "rejected")) throw (groups[0] as PromiseRejectedResult).reason;
   return ok.flatMap((p): Place[] => {
     if (!p.location || !p.displayName?.text || (p.businessStatus && p.businessStatus !== "OPERATIONAL")) return [];
+    if (isStore(p.displayName.text, p.primaryType, p.types)) return [];
     const label = p.primaryTypeDisplayName?.text ?? p.primaryType ?? p.types?.[0] ?? "";
     const c = classify(`${p.primaryType ?? ""} ${label}`) ?? classify((p.types ?? []).join(" "));
     if (!c) return [];
@@ -238,6 +279,7 @@ async function fromFoursquare(key: string, lat: number, lon: number, premium: bo
     .flatMap((p): Place[] => {
       if (p.latitude == null || p.longitude == null) return [];
       const label = p.categories?.[0]?.name ?? "";
+      if (isStore(p.name) || STORE_WORDS.test(label)) return [];
       const c = classify(label) ?? classify((p.categories ?? []).map((x) => x.name).join(" "));
       if (!c) return [];
       const chain = !!p.chains?.length;
@@ -300,6 +342,7 @@ async function fromGeoapify(key: string, lat: number, lon: number): Promise<Plac
     const p = f.properties;
     if (!p.name) return [];
     const cats = (p.categories ?? []).join(" ");
+    if (isStore(p.name) || /commercial\.(supermarket|marketplace|food_and_drink|convenience|department_store)/.test(cats)) return [];
     const cuisine = p.catering?.cuisine ?? p.datasource?.raw?.cuisine;
     const c = classify(`${cats.replace(/\./g, " ")} ${cuisine ?? ""}`);
     if (!c) return [];

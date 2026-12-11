@@ -6,6 +6,7 @@ import { formatKm } from "../lib/geo";
 import { estimateCost } from "../lib/overpass";
 import { useStored, KEYS } from "../lib/storage";
 import { Price } from "./Price";
+import { PlaceImage, RatingBadge } from "./PlaceImage";
 
 const EMOJI: Record<string, string> = {
   restaurant: "🍝",
@@ -65,9 +66,7 @@ export function VenueCard({ place, onOpen, index = 0 }: { place: Place; onOpen: 
     >
       <div className="card-body gap-2 p-4">
         <div className="flex items-start gap-3">
-          <div className="bg-gd-gradient-soft grid size-12 shrink-0 place-items-center rounded-xl text-2xl" aria-hidden="true">
-            {placeEmoji(place)}
-          </div>
+          <PlaceImage place={place} className="size-16" />
           <div className="min-w-0 flex-1">
             <h3 className="truncate font-sans text-lg font-semibold">
               <button type="button" className="text-left hover:underline" onClick={() => onOpen(place)}>
@@ -82,6 +81,7 @@ export function VenueCard({ place, onOpen, index = 0 }: { place: Place; onOpen: 
           <FavoriteButton place={place} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          <RatingBadge place={place} />
           {place.category !== "scenic" && <Price level={place.priceLevel} estimated={place.priceEstimated} />}
           <span className="text-base-content/70">{cost === 0 ? "Free" : `~$${cost} for two`}</span>
           {place.startsAt && <span className="badge badge-info badge-sm">{new Date(place.startsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>}

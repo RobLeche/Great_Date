@@ -12,6 +12,21 @@ export type PlaceCategory =
   | "scenic"
   | "event";
 
+export type PlaceSource = "osm" | "ticketmaster" | "curated" | "google" | "foursquare" | "geoapify";
+
+export interface PlacePhoto {
+  url: string;
+  credit?: string;
+  creditUrl?: string;
+}
+
+export interface MovieRef {
+  id: number;
+  title: string;
+  runtime?: number;
+  poster?: string | null;
+}
+
 export interface GeoPoint {
   name: string;
   lat: number;
@@ -35,7 +50,16 @@ export interface Place {
   phone?: string;
   openingHours?: string;
   tags: string[];
-  source: "osm" | "ticketmaster" | "curated";
+  source: PlaceSource;
+  /** Ready-to-use image URLs (proxied for Google so the key stays server-side) */
+  photos?: PlacePhoto[];
+  /** Normalized to 0–5 */
+  rating?: number;
+  ratingCount?: number;
+  /** Who the rating/photos come from, for attribution */
+  dataBy?: string;
+  mapsUrl?: string;
+  chain?: boolean;
   /** For events: ISO start time and a ticket link */
   startsAt?: string;
   url?: string;
@@ -52,6 +76,8 @@ export interface PlanRequest {
   firstDateSafe: boolean;
   notes?: string;
   partnerName?: string;
+  /** Dinner-and-a-movie plans */
+  movie?: MovieRef;
 }
 
 export interface Stop {
@@ -64,6 +90,7 @@ export interface Stop {
   actualCost?: number;
   why: string;
   notes?: string;
+  link?: { label: string; url: string };
   alternatives: Place[];
 }
 

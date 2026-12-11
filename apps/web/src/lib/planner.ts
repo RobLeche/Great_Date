@@ -50,6 +50,10 @@ const FIRST_DATE: Slot[] = [
   { label: "Late bite (backup)", categories: ["restaurant", "dessert"], durationMin: 40, share: 0.35, optional: true, filter: (p) => p.priceLevel <= 2 },
 ];
 
+export function movieLink(title: string) {
+  return { label: "Showtimes", url: `https://www.fandango.com/search?q=${encodeURIComponent(title)}` };
+}
+
 const MOVIE_SLOT: Slot = { label: "Movie", categories: ["cinema"], durationMin: 140, share: 0.2 };
 
 function interestWords(req: PlanRequest) {
@@ -112,7 +116,12 @@ export function planLocally(req: PlanRequest, ctx: PlanContext): Itinerary {
   const words = interestWords(req);
   const vibe = req.vibes[0] ?? "romantic";
   let slots = (req.firstDateSafe || req.stage === "first-date" ? FIRST_DATE : TEMPLATES[vibe]).map((s) => ({ ...s }));
-  if (/movie|film|cinema/i.test(req.notes ?? "")) slots = [slots[0], MOVIE_SLOT, ...slots.slice(1, 2)];
+  if (req.movie) {
+    // Dinner first, then the movie (runtime + ~20 min of trailers), then a short nightcap if time allows.
+    const dinner = TEMPLATES.romantic[0];
+    const movie = { ...MOVIE_SLOT, label: `Movie: ${req.movie.title}`, durationMin: (req.movie.runtime ?? 120) + 20 };
+    slots = [{ ...dinner, durationMin: 75, share: 0.65 }, movie, { ...TEMPLATES.romantic[2], label: "Dessert after", optional: true, durationMin: 35, share: 0.15 }];
+  } else if (/movie|film|cinema/i.test(req.notes ?? "")) slots = [slots[0], MOVIE_SLOT, ...slots.slice(1, 2)];
 
   const rainy = (ctx.weather?.rainChance ?? 0) >= 55;
   const tips: string[] = [];
@@ -167,6 +176,9 @@ export function planLocally(req: PlanRequest, ctx: PlanContext): Itinerary {
         if (req.vibes.includes("fancy") && p.priceLevel >= 3) s += 1;
         if (req.vibes.includes("low-key") && p.priceLevel >= 3) s -= 1;
         if (p.website) s += 0.3; // a little more established
+        if (p.rating != null) s += (p.rating - 4) * 1.5 * Math.min(1, (p.ratingCount ?? 20) / 50); // well-loved spots
+        if (p.chain) s -= 1.5; // date nights skew local
+        if (p.photos?.length) s += 0.2;
         return { p, s, km };
       })
       .sort((a, b) => b.s - a.s);
@@ -175,14 +187,16 @@ export function planLocally(req: PlanRequest, ctx: PlanContext): Itinerary {
     const t = stops.length ? travel(prev, best.p).minutes : 0;
     clock += t;
     used.add(best.p.id);
+    const isMovie = slot.categories.includes("cinema") && req.movie;
     stops.push({
       id: uid("s-"),
+      link: isMovie ? movieLink(req.movie!.title) : undefined,
       time: fromMinutes(clock),
       durationMin: slot.durationMin,
       label: slot.label,
       place: best.p,
-      estCost: estimateCost(best.p),
-      why: whyFor(slot, best.p, req, words, best.km),
+      estCost: isMovie ? 36 : estimateCost(best.p),
+      why: isMovie ? `${req.movie!.title} is playing in theaters. Check showtimes and grab seats ahead.` : whyFor(slot, best.p, req, words, best.km),
       alternatives: scored.slice(1, 4).map((x) => x.p),
     });
     clock += slot.durationMin;

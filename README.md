@@ -20,21 +20,24 @@ and a Plan B.
 | **Itinerary timeline**: travel times, Plan B swaps, reorder or remove, budget meter, actual spend | ✅ |
 | Make it cheaper · Surprise me (regenerate) · Add to calendar (.ics) · Share link · Full route | ✅ |
 | **Explore**: restaurants, bars, dessert, culture, activities and date spots with filters | ✅ |
-| Events (Ticketmaster) and Now Playing movies (TMDB) | ✅ needs keys |
+| **Richer venues**: Google Places / Foursquare / Geoapify (photos, ratings, prices, hours), merged with OSM | ✅ needs one key |
+| Free Wikimedia photos for landmarks and date spots | ✅ |
+| Events (Ticketmaster) | ✅ needs key |
+| **Movie night** (Ideas tab): in theaters, coming soon, streaming, moods, trailers, "dinner + this movie" plans | ✅ needs TMDB key |
 | **Community reviews** built for dates (romance, noise, first-date friendly, worth it, spend) | ✅ on-device; shared with Supabase |
 | AI moderation of reviews | ✅ needs Supabase + Anthropic |
 | Date ideas library · Saved and past dates · "How was it?" · Favorites | ✅ |
 | Profile, occasion reminders (anniversary, birthday, monthly date night) | ✅ |
 | Light and dark themes (`greatdate-light` / `greatdate-dark`), reduced motion, a11y focus rings | ✅ |
 
-**Next up** (see the roadmap in `docs/PLAN.md`): map view (MapLibre), accounts that sync plans
+**Next up** (see the roadmap in `docs/PLAN.md`): real showtimes, map view (MapLibre), accounts that sync plans
 across devices, push reminders, photos on reviews, community-submitted spots, and the Expo mobile app.
 
 ## Stack
 - **Web app:** Vite + React 19 + TypeScript, Tailwind CSS v4 + DaisyUI 5 (brand tokens and themes in
   `apps/web/src/index.css`), Framer Motion, React Router, Heroicons, Inter + DM Serif Display (self-hosted)
-- **API:** Netlify Functions in `netlify/functions/`: `plan-date`, `events`, `movies`, `moderate-review`
-- **Data:** OpenStreetMap/Overpass, Photon, Open-Meteo, SunCalc. Optional: Ticketmaster, TMDB
+- **API:** Netlify Functions in `netlify/functions/`: `plan-date`, `places`, `place-photo`, `events`, `movies`, `moderate-review`
+- **Data:** OpenStreetMap/Overpass, Wikimedia Commons, Photon, Open-Meteo, SunCalc. Optional: Google Places (New), Foursquare, Geoapify, Ticketmaster, TMDB
 - **Backend (optional):** Supabase (Postgres + PostGIS + RLS); schema in `supabase/migrations/`
 
 ## Run it locally
@@ -57,7 +60,7 @@ npm run typecheck && npm run lint && npm run build
 ## Repo layout
 ```
 apps/web/              React app (pages, components, lib, data)
-netlify/functions/     plan-date · events · movies · moderate-review
+netlify/functions/     plan-date · places · place-photo · events · movies · moderate-review
 supabase/migrations/   SQL schema + PostGIS + RLS
 docs/                  PLAN.md · BRAND.md · API_KEYS.md
 ```

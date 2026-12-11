@@ -1,4 +1,4 @@
-import type { Place, PlaceCategory } from "./types";
+import type { Place, PlaceCategory, PlacePhoto } from "./types";
 import { distanceKm } from "./geo";
 
 /**
@@ -85,6 +85,24 @@ function address(t: Record<string, string>) {
   return [line, t["addr:city"]].filter(Boolean).join(", ") || undefined;
 }
 
+/** Free photos for landmarks, beaches and venues that OpenStreetMap links to Wikimedia Commons. */
+function osmPhotos(t: Record<string, string>): PlacePhoto[] | undefined {
+  const commons = t.wikimedia_commons;
+  if (commons?.startsWith("File:")) {
+    const file = commons.slice(5);
+    return [
+      {
+        url: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=800`,
+        credit: "Wikimedia Commons",
+        creditUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(commons)}`,
+      },
+    ];
+  }
+  const img = t.image;
+  if (img && /^https:\/\//.test(img) && /\.(jpe?g|png|webp)$/i.test(img)) return [{ url: img, credit: new URL(img).hostname }];
+  return undefined;
+}
+
 function toPlace(el: OsmElement, origin: { lat: number; lon: number }): Place | null {
   const t = el.tags ?? {};
   const lat = el.lat ?? el.center?.lat;
@@ -110,13 +128,14 @@ function toPlace(el: OsmElement, origin: { lat: number; lon: number }): Place | 
     openingHours: t.opening_hours,
     tags: c.tags,
     source: "osm",
+    photos: osmPhotos(t),
     distanceKm: distanceKm(origin, { lat, lon }),
   };
 }
 
 const memory = new Map<string, Place[]>();
 
-export async function fetchPlaces(lat: number, lon: number, signal?: AbortSignal): Promise<Place[]> {
+export async function fetchOsmPlaces(lat: number, lon: number, signal?: AbortSignal): Promise<Place[]> {
   const key = `gd-osm-${lat.toFixed(2)},${lon.toFixed(2)}`;
   if (memory.has(key)) return memory.get(key)!;
   try {

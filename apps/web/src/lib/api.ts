@@ -1,7 +1,8 @@
 import type { Itinerary, Place, PlanRequest, Stop } from "./types";
-import { estimateCost, fetchPlaces } from "./overpass";
+import { estimateCost } from "./overpass";
+import { loadPlaces } from "./places";
 import { getDayContext } from "./weather";
-import { planLocally, retime, summaryFor } from "./planner";
+import { movieLink, planLocally, retime, summaryFor } from "./planner";
 import { distanceKm } from "./geo";
 import { uid } from "./storage";
 
@@ -10,9 +11,28 @@ export interface Movie {
   title: string;
   overview: string;
   poster: string | null;
+  backdrop: string | null;
   rating: number;
+  voteCount: number;
   releaseDate: string;
+  genreIds: number[];
 }
+
+export interface WatchProvider {
+  name: string;
+  logo: string;
+}
+
+export interface MovieDetails extends Movie {
+  genres: string[];
+  runtime: number | null;
+  tagline: string;
+  certification: string | null;
+  trailerKey: string | null;
+  watch: { link: string; stream: WatchProvider[]; rent: WatchProvider[]; buy: WatchProvider[] } | null;
+}
+
+export type MovieList = "now_playing" | "upcoming" | "streaming";
 
 async function getJSON<T>(url: string, timeoutMs = 8000): Promise<T | null> {
   const ctl = new AbortController();
@@ -36,9 +56,14 @@ export async function fetchEvents(lat: number, lon: number, date: string, days =
   };
 }
 
-export async function fetchMovies(region = "US") {
-  const data = await getJSON<{ configured: boolean; movies: Movie[] }>(`/api/movies?region=${region}`);
+export async function fetchMovies(list: MovieList = "now_playing", region = "US") {
+  const data = await getJSON<{ configured: boolean; movies: Movie[] }>(`/api/movies?list=${list}&region=${region}`);
   return { configured: !!data?.configured, movies: data?.movies ?? [] };
+}
+
+export async function fetchMovie(id: number, region = "US") {
+  const data = await getJSON<{ configured: boolean; movie?: MovieDetails }>(`/api/movies?id=${id}&region=${region}`);
+  return data?.movie ?? null;
 }
 
 /** Pick a compact, varied candidate list for the AI planner: nearest few per category. */
@@ -70,8 +95,8 @@ export interface PlanOptions {
 export async function createPlan(req: PlanRequest, opts: PlanOptions = {}): Promise<Itinerary> {
   const { lat, lon } = req.location;
   opts.onStatus?.("Scouting spots near you…");
-  const [places, day, ev] = await Promise.all([
-    fetchPlaces(lat, lon),
+  const [{ places }, day, ev] = await Promise.all([
+    loadPlaces(lat, lon),
     getDayContext(lat, lon, req.date),
     fetchEvents(lat, lon, req.date),
   ]);
@@ -119,6 +144,8 @@ async function planWithAI(
           distanceKm: Math.round((p.distanceKm ?? 0) * 10) / 10,
           tags: p.tags,
           cuisine: p.cuisine,
+          rating: p.rating,
+          ratingCount: p.ratingCount,
           startsAt: p.startsAt,
         })),
       }),
@@ -149,6 +176,7 @@ async function planWithAI(
           place,
           estCost: Math.max(0, Math.round(s.estCost)),
           why: s.why,
+          link: req.movie && place.category === "cinema" ? movieLink(req.movie.title) : undefined,
           alternatives,
         },
       ];

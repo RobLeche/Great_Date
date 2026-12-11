@@ -33,12 +33,19 @@ export function PlaceSheet({ place, onClose }: { place: Place | null; onClose: (
     <dialog ref={ref} className="modal modal-bottom sm:modal-middle" onClose={onClose} aria-labelledby="place-title">
       {place && (
         <div className="modal-box max-h-[90vh] p-0 sm:max-w-xl">
+          {place.photos && place.photos.length > 0 && <Gallery place={place} />}
           <div className="bg-gd-gradient-soft relative px-5 pb-5 pt-6 text-cream">
             <button type="button" className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3 text-cream" onClick={onClose} aria-label="Close">
               <XMarkIcon className="size-5" />
             </button>
-            <div className="text-4xl" aria-hidden="true">{placeEmoji(place)}</div>
+            {!place.photos?.length && <div className="text-4xl" aria-hidden="true">{placeEmoji(place)}</div>}
             <h2 id="place-title" className="mt-2 text-3xl">{place.name}</h2>
+            {place.rating != null && (
+              <p className="mt-1 text-sm">
+                <span className="text-honey">★</span> <strong>{place.rating.toFixed(1)}</strong>
+                {place.ratingCount != null && ` (${place.ratingCount.toLocaleString()} ratings)`} on {place.dataBy}
+              </p>
+            )}
             <p className="text-sm opacity-90">
               {place.kind}
               {place.distanceKm != null && ` · ${formatKm(place.distanceKm)} away`}
@@ -87,7 +94,7 @@ export function PlaceSheet({ place, onClose }: { place: Place | null; onClose: (
             )}
 
             <div className="flex flex-wrap gap-2">
-              <a className="btn btn-primary" href={mapsLink(place)} target="_blank" rel="noreferrer">
+              <a className="btn btn-primary" href={place.mapsUrl ?? mapsLink(place)} target="_blank" rel="noreferrer">
                 <MapIcon className="size-5" /> Directions
               </a>
               {place.url && (
@@ -107,6 +114,8 @@ export function PlaceSheet({ place, onClose }: { place: Place | null; onClose: (
               )}
               <FavoriteButton place={place} />
             </div>
+
+            {place.dataBy && <p className="text-xs text-base-content/50">Place details from {place.dataBy}{place.source !== "osm" && " and OpenStreetMap"}.</p>}
 
             <section aria-labelledby="reviews-h">
               <div className="mb-2 flex items-center justify-between">
@@ -153,6 +162,40 @@ export function PlaceSheet({ place, onClose }: { place: Place | null; onClose: (
         <button aria-label="Close">close</button>
       </form>
     </dialog>
+  );
+}
+
+function Gallery({ place }: { place: Place }) {
+  const photos = place.photos ?? [];
+  return (
+    <div className="relative">
+      <div className="flex snap-x snap-mandatory overflow-x-auto" aria-label={`Photos of ${place.name}`}>
+        {photos.map((ph, i) => (
+          <figure key={ph.url} className="relative w-full shrink-0 snap-center">
+            <img
+              src={ph.url}
+              alt={`${place.name}, photo ${i + 1} of ${photos.length}`}
+              loading={i === 0 ? "eager" : "lazy"}
+              referrerPolicy="no-referrer"
+              className="h-56 w-full bg-base-300 object-cover sm:h-64"
+              onError={(e) => ((e.currentTarget.parentElement as HTMLElement).style.display = "none")}
+            />
+            {ph.credit && (
+              <figcaption className="absolute bottom-1 right-2 rounded bg-black/50 px-1.5 text-[11px] text-white">
+                {ph.creditUrl ? (
+                  <a href={ph.creditUrl} target="_blank" rel="noreferrer" className="underline">{ph.credit}</a>
+                ) : (
+                  ph.credit
+                )}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+      </div>
+      {photos.length > 1 && (
+        <span className="absolute left-2 top-2 rounded-full bg-black/50 px-2 py-0.5 text-xs text-white">{photos.length} photos · swipe</span>
+      )}
+    </div>
   );
 }
 

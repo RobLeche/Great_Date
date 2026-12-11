@@ -20,6 +20,8 @@ interface Candidate {
   tags: string[];
   cuisine?: string;
   startsAt?: string;
+  rating?: number;
+  ratingCount?: number;
 }
 
 interface Body {
@@ -33,6 +35,7 @@ interface Body {
     firstDateSafe: boolean;
     notes?: string;
     partnerName?: string;
+    movie?: { title: string; runtime?: number };
   };
   candidates: Candidate[];
   sunset?: string;
@@ -76,6 +79,7 @@ Hard rules:
 - Leave realistic travel time between stops; prefer stops close to each other.
 - First Date Safe means: public places, quiet enough to talk, an easy exit after the first stop, main part under 2 hours.
 - If rain is likely, avoid outdoor stops. If sunset falls during the night, time a scenic stop around it.
+- Prefer well-rated independent spots when a rating is given (rating is 0-5, ratingCount is how many people rated it).
 - Respect partner interests and notes: the plan should make the planner look like they listened.
 
 Voice for "why" and tips: confident, warm, plain and specific. "Quiet enough to actually talk" beats "intimate ambiance". No cheese, no hype, no emoji.`;
@@ -107,6 +111,9 @@ export default async (req: Request) => {
     `First Date Safe: ${r.firstDateSafe ? "yes" : "no"}`,
     r.partnerName ? `Partner: ${r.partnerName}` : "",
     r.notes ? `Notes and partner interests: ${r.notes}` : "",
+    r.movie
+      ? `They want to see the movie "${r.movie.title}"${r.movie.runtime ? ` (${r.movie.runtime} min + ~20 min trailers)` : ""}: include a movie-theater stop sized to that runtime, usually after dinner.`
+      : "",
     body.sunset ? `Sunset: ${body.sunset}` : "",
     body.weather ? `Weather: ${body.weather.summary}, high ${body.weather.tempHigh}°F, ${body.weather.rainChance}% chance of rain` : "",
     body.avoidIds?.length ? `Avoid these ids (already used or rejected): ${body.avoidIds.join(", ")}` : "",

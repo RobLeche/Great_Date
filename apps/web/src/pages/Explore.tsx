@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Chip } from "../components/Chip";
 import { LocationInput } from "../components/LocationInput";
 import { PlaceSheet } from "../components/PlaceSheet";
 import { VenueCard } from "../components/VenueCard";
 import { fetchEvents, fetchMovies, type Movie } from "../lib/api";
 import { formatKm } from "../lib/geo";
-import { CATEGORY_LABEL, estimateCost, fetchPlaces } from "../lib/overpass";
+import { CATEGORY_LABEL, estimateCost } from "../lib/overpass";
+import { loadPlaces } from "../lib/places";
 import { localDate } from "../lib/plans";
 import { useStored, KEYS } from "../lib/storage";
 import type { GeoPoint, Place, PlaceCategory, Profile } from "../lib/types";
@@ -17,6 +19,7 @@ export default function Explore() {
   const [profile] = useStored<Profile | null>(KEYS.profile, null);
   const [loc, setLoc] = useStored<GeoPoint | null>("gd-explore-loc", profile?.home ?? null);
   const [places, setPlaces] = useState<Place[]>([]);
+  const [provider, setProvider] = useState<string | null>(null);
   const [events, setEvents] = useState<{ configured: boolean; events: Place[] }>({ configured: false, events: [] });
   const [movies, setMovies] = useState<{ configured: boolean; movies: Movie[] }>({ configured: false, movies: [] });
   const [tab, setTab] = useState<Tab>("all");
@@ -31,8 +34,11 @@ export default function Explore() {
     const ctl = new AbortController();
     setLoading(true);
     setErr(undefined);
-    fetchPlaces(loc.lat, loc.lon, ctl.signal)
-      .then(setPlaces)
+    loadPlaces(loc.lat, loc.lon, ctl.signal)
+      .then((set) => {
+        setPlaces(set.places);
+        setProvider(set.provider);
+      })
       .catch((e) => !ctl.signal.aborted && setErr(e.message))
       .finally(() => !ctl.signal.aborted && setLoading(false));
     fetchEvents(loc.lat, loc.lon, localDate(), 7).then(setEvents);
@@ -109,6 +115,8 @@ export default function Explore() {
 
         {tab === "movies" ? (
           movies.configured ? (
+            <>
+            <Link to="/ideas?tab=movies" className="link link-primary mb-4 inline-block">Trailers, coming soon and dinner + movie plans →</Link>
             <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
               {movies.movies.map((m) => (
                 <li key={m.id} className="card overflow-hidden bg-base-100 shadow-sm">
@@ -123,6 +131,7 @@ export default function Explore() {
                 </li>
               ))}
             </ul>
+            </>
           ) : (
             <Unconfigured what="Now Playing movies" keyName="TMDB_API_KEY" extra={places.filter((p) => p.category === "cinema")} onOpen={setOpen} />
           )
@@ -142,7 +151,8 @@ export default function Explore() {
               </div>
               {list.length > 0 && (
                 <p className="mt-6 text-center text-xs text-base-content/50">
-                  Showing {list.length} nearby · Prices are estimates until couples report what they spent.
+                  Showing {list.length} nearby · Venue data from {provider === "google" ? "Google Maps" : provider === "foursquare" ? "Foursquare" : provider === "geoapify" ? "Geoapify" : "OpenStreetMap"}
+                  {provider && " and OpenStreetMap"} · Prices marked as estimates until couples report what they spent.
                 </p>
               )}
             </>

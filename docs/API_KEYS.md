@@ -12,9 +12,33 @@ For local development, put them in `.env` at the repo root and run `netlify dev`
 | `ANTHROPIC_API_KEY` | AI Date Planner (`/api/plan-date`) and AI review moderation | [console.anthropic.com](https://console.anthropic.com) → API Keys | Pay per use |
 | `CLAUDE_MODEL` | Optional model override (default `claude-opus-5-5`) | n/a | n/a |
 | `TICKETMASTER_API_KEY` | Local events in Explore and in plans | [developer.ticketmaster.com](https://developer.ticketmaster.com) → My Apps → Consumer Key | Free, 5,000 calls/day |
-| `TMDB_API_KEY` (or `TMDB_READ_TOKEN`) | "Now playing" movies | [themoviedb.org](https://www.themoviedb.org/settings/api) → API | Free (commercial use needs an agreement) |
+| `TMDB_API_KEY` (or `TMDB_READ_TOKEN`) | Movie night (Ideas → Movie night): in theaters, coming soon, new on streaming, trailers, "dinner + this movie" plans | [themoviedb.org](https://www.themoviedb.org/settings/api) → API | Free (commercial use needs an agreement) |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Shared community reviews across all users (otherwise reviews stay on the device) | Supabase project → Settings → API | Free tier |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Lets `/api/moderate-review` publish or reject pending reviews | Supabase project → Settings → API | n/a |
+
+## Venue data providers (restaurants, bars, photos, ratings)
+
+OpenStreetMap is always used, and it is the only source for scenic date spots. It also adds free
+Wikimedia photos for landmarks. Add **one** of these keys for richer restaurant and venue data. The
+`/api/places` function uses the first one that's configured (override the order with `PLACES_PROVIDERS`)
+and merges its results with OpenStreetMap.
+
+| Variable | What you get | Free allowance (checked Dec 2026) | Get it |
+|---|---|---|---|
+| `GOOGLE_PLACES_API_KEY` | Ratings + review counts, real price levels, opening hours, **photos**, Google Maps links | Nearby Search with these fields: **1,000 searches/month free**, then about $35 per 1,000. Photos: **1,000 free/month**, then about $7 per 1,000. A cold area load uses 4 searches. | [Google Cloud console](https://console.cloud.google.com/google/maps-apis) → enable **Places API (New)** → Credentials → API key. Billing account required. |
+| `FOURSQUARE_API_KEY` | Free tier: names, categories, website, phone, chain flag (no photos or ratings). With `FOURSQUARE_PREMIUM=true`: ratings, price, hours, photos | Basic calls: a free allowance (500 to 10,000 depending on the plan page). **Premium fields are paid from the first call** (about $18.75 per 1,000). An area load uses 2 calls. | [foursquare.com/developers](https://foursquare.com/developers) → create a project → **Service API key** |
+| `GEOAPIFY_API_KEY` | Restaurants, bars, cafés, culture, plus hours, website and cuisine where OpenStreetMap has them. No photos or ratings | **3,000 credits/day free** | [myprojects.geoapify.com](https://myprojects.geoapify.com) → create a project → API key |
+
+**Recommendation:** start with **Geoapify** (free, reliable) or **Google** if you want photos and
+ratings now. Protect your Google key: in Google Cloud, restrict it to the **Places API (New)**. It is
+only used server-side, so don't add website restrictions. Also set a **budget alert** under Billing.
+
+Cost controls built in:
+- Foursquare and Geoapify responses are cached at Netlify's edge (6 and 24 hours) for everyone
+  searching the same area (about 1 km grid).
+- Google's terms don't allow storing Places content, so Google results are only cached briefly in
+  the visitor's browser. Photos load lazily, only when a card or sheet is on screen.
+- The planner adds a small bonus for highly rated places and a penalty for chains.
 
 ## Supabase setup (optional)
 1. Create a project and enable **Anonymous sign-ins** (Authentication → Providers).

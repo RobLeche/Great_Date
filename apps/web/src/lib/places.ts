@@ -1,0 +1,67 @@
+import type { Place } from "./types";
+import { distanceKm } from "./geo";
+import { fetchOsmPlaces } from "./overpass";
+
+/**
+ * All venues for an area: rich data (Google / Foursquare / Geoapify, via /api/places) when a key
+ * is configured, merged with OpenStreetMap, which also supplies scenic date spots.
+ */
+export interface PlaceSet {
+  places: Place[];
+  provider: string | null;
+}
+
+const memory = new Map<string, PlaceSet>();
+
+async function fetchRich(lat: number, lon: number, signal?: AbortSignal) {
+  // Round so nearby searches share the edge cache.
+  const rlat = lat.toFixed(2);
+  const rlon = lon.toFixed(2);
+  try {
+    const res = await fetch(`/api/places?lat=${rlat}&lon=${rlon}`, { signal });
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return { provider: null, places: [] as Place[] };
+    const data = (await res.json()) as { provider?: string | null; places?: Place[] };
+    return {
+      provider: data.provider ?? null,
+      places: (data.places ?? []).map((p) => ({ ...p, distanceKm: distanceKm({ lat, lon }, p) })),
+    };
+  } catch {
+    return { provider: null, places: [] as Place[] };
+  }
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+
+/** Same venue if the names match closely and they're within ~150 m. */
+function isDuplicate(a: Place, b: Place) {
+  if (distanceKm(a, b) > 0.15) return false;
+  const x = norm(a.name);
+  const y = norm(b.name);
+  return x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x)));
+}
+
+export async function loadPlaces(lat: number, lon: number, signal?: AbortSignal): Promise<PlaceSet> {
+  const key = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+  if (memory.has(key)) return memory.get(key)!;
+
+  const [osm, rich] = await Promise.allSettled([fetchOsmPlaces(lat, lon, signal), fetchRich(lat, lon, signal)]);
+  const osmPlaces = osm.status === "fulfilled" ? osm.value : [];
+  const richSet = rich.status === "fulfilled" ? rich.value : { provider: null, places: [] };
+  if (!osmPlaces.length && !richSet.places.length) {
+    throw osm.status === "rejected" ? osm.reason : new Error("Nothing matches that yet. Try a bigger city nearby.");
+  }
+
+  // Rich entries win; OSM fills in scenic spots and anything the provider missed (keeping useful OSM tags).
+  const merged: Place[] = [...richSet.places];
+  for (const o of osmPlaces) {
+    const dup = merged.find((r) => r.category === o.category && isDuplicate(r, o));
+    if (dup) {
+      dup.tags = [...new Set([...dup.tags, ...o.tags])];
+      dup.photos ??= o.photos;
+      dup.cuisine ??= o.cuisine;
+    } else merged.push(o);
+  }
+  const set = { places: merged, provider: richSet.provider };
+  memory.set(key, set);
+  return set;
+}

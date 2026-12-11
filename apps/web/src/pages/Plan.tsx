@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Chip } from "../components/Chip";
 import { LocationInput } from "../components/LocationInput";
 import { DateMark } from "../components/Logo";
@@ -10,20 +10,23 @@ import { LOADING_LINES } from "../data/seed";
 import { createPlan } from "../lib/api";
 import { defaultRequest, localDate, STAGES, usePlans, VIBES } from "../lib/plans";
 import { readJSON, useStored, KEYS } from "../lib/storage";
-import type { PlanRequest, Profile } from "../lib/types";
+import type { MovieRef, PlanRequest, Profile } from "../lib/types";
 
 const STEPS = ["Who's it with?", "What's the vibe?", "Budget & time", "Where?"];
 
 export default function Plan() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const incoming = (useLocation().state ?? {}) as { movie?: MovieRef; date?: string };
   const [profile] = useStored<Profile | null>(KEYS.profile, null);
   const { upsert } = usePlans();
   const [req, setReq] = useState<PlanRequest>(() => {
     const base = readJSON<PlanRequest | null>(KEYS.draft, null) ?? defaultRequest(profile);
     const idea = DATE_IDEAS.find((i) => i.id === params.get("idea"));
-    if (!idea) return { ...base, date: base.date < localDate() ? localDate() : base.date };
-    return { ...base, stage: idea.stage, vibes: idea.vibes, budget: idea.budget, notes: idea.notes, firstDateSafe: !!idea.firstDateSafe, date: base.date < localDate() ? localDate() : base.date };
+    if (incoming.movie)
+      return { ...base, movie: incoming.movie, date: incoming.date ?? (base.date < localDate() ? localDate() : base.date), startTime: base.startTime > "18:30" ? "18:00" : base.startTime };
+    if (!idea) return { ...base, movie: undefined, date: base.date < localDate() ? localDate() : base.date };
+    return { ...base, movie: undefined, stage: idea.stage, vibes: idea.vibes, budget: idea.budget, notes: idea.notes, firstDateSafe: !!idea.firstDateSafe, date: base.date < localDate() ? localDate() : base.date };
   });
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
@@ -147,6 +150,18 @@ export default function Plan() {
 
             {step === 1 && (
               <div className="space-y-6">
+                {req.movie && (
+                  <div className="flex items-center gap-3 rounded-box border border-caramel/40 bg-base-100 p-3">
+                    {req.movie.poster && <img src={req.movie.poster} alt="" className="h-16 rounded" />}
+                    <div className="flex-1">
+                      <p className="text-xs font-medium uppercase tracking-wider text-caramel">Dinner + a movie</p>
+                      <p className="font-semibold">{req.movie.title}</p>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => set("movie", undefined)} aria-label={`Remove ${req.movie.title}`}>
+                      Remove
+                    </button>
+                  </div>
+                )}
                 <div>
                   <p className="mb-3 text-sm text-base-content/70">Pick up to two.</p>
                   <div className="flex flex-wrap gap-2">

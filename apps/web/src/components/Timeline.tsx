@@ -6,6 +6,7 @@ import { estimateCost } from "../lib/overpass";
 import { retime, summaryFor } from "../lib/planner";
 import { displayTime } from "../lib/weather";
 import { placeEmoji } from "./VenueCard";
+import { PlaceImage, RatingBadge } from "./PlaceImage";
 
 interface Props {
   itinerary: Itinerary;
@@ -83,7 +84,10 @@ export function Timeline({ itinerary, editable, onChange, onOpenPlace }: Props) 
                       s.place.name
                     )}
                   </h3>
+                  {s.place.photos?.length ? <PlaceImage place={s.place} className="h-40 w-full" /> : null}
                   <p className="text-sm text-base-content/70">
+                    <RatingBadge place={s.place} compact />
+                    {s.place.rating != null && " · "}
                     {s.place.kind} · {s.durationMin} min · {s.estCost === 0 ? "Free" : `~$${s.estCost}`}
                     {s.place.address && ` · ${s.place.address}`}
                   </p>
@@ -93,6 +97,11 @@ export function Timeline({ itinerary, editable, onChange, onOpenPlace }: Props) 
                     <a className="btn btn-sm btn-ghost" href={mapsLink(s.place)} target="_blank" rel="noreferrer">
                       <MapIcon className="size-4" /> Map
                     </a>
+                    {s.link && (
+                      <a className="btn btn-sm btn-secondary" href={s.link.url} target="_blank" rel="noreferrer">
+                        {s.link.label}
+                      </a>
+                    )}
                     {(s.place.url || s.place.website) && (
                       <a className="btn btn-sm btn-ghost" href={s.place.url ?? s.place.website} target="_blank" rel="noreferrer">
                         {s.place.category === "restaurant" ? "Reserve" : s.place.url ? "Tickets" : "Website"}

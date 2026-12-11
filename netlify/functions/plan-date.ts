@@ -1,13 +1,15 @@
 /**
  * POST /api/plan-date
- * The AI Date Planner. The client sends the date request plus a list of REAL candidate
- * venues (OpenStreetMap / Ticketmaster). Claude picks and sequences stops from that list
- * only, and the server rejects any stop whose id isn't a candidate: it never invents venues.
+ * The AI Date Planner, via OpenRouter (see netlify/lib/openrouter.ts).
+ * The browser sends the date request plus REAL candidate venues (OpenStreetMap / Google / Ticketmaster).
+ * The model picks and orders stops from that list only, and this function drops any stop whose id
+ * isn't a candidate, so it never invents venues.
  *
- * Env: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional, defaults to claude-opus-5-5)
+ * Responses: 200 { plan, model } · 429 { error, rateLimited, retryAfter } · 501 not configured · 502/504 failed.
+ * The browser falls back to its built-in planner on anything but 200.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import type { Config } from "@netlify/functions";
+import { AIError, aiConfigured, chatJSON } from "../lib/openrouter";
 
 interface Candidate {
   id: string;
@@ -43,13 +45,29 @@ interface Body {
   avoidIds?: string[];
 }
 
+interface PlanStop {
+  placeId: string;
+  label: string;
+  time: string;
+  durationMin: number;
+  estCost: number;
+  why: string;
+  alternativeIds: string[];
+}
+
+interface Plan {
+  title: string;
+  tips: string[];
+  stops: PlanStop[];
+}
+
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["title", "tips", "stops"],
   properties: {
-    title: { type: "string", description: "Short, warm plan title, e.g. 'Candlelight and a riverfront walk'" },
-    tips: { type: "array", items: { type: "string" }, description: "1-3 practical tips (reservations, timing, weather, alcohol rules)" },
+    title: { type: "string" },
+    tips: { type: "array", items: { type: "string" } },
     stops: {
       type: "array",
       items: {
@@ -58,39 +76,57 @@ const SCHEMA = {
         required: ["placeId", "label", "time", "durationMin", "estCost", "why", "alternativeIds"],
         properties: {
           placeId: { type: "string" },
-          label: { type: "string", description: "Role of the stop, e.g. Dinner, Sunset walk, Nightcap" },
-          time: { type: "string", description: "Start time HH:MM, 24h" },
+          label: { type: "string" },
+          time: { type: "string" },
           durationMin: { type: "integer" },
-          estCost: { type: "integer", description: "Estimated spend for two, USD" },
-          why: { type: "string", description: "One or two short, specific sentences on why this fits" },
-          alternativeIds: { type: "array", items: { type: "string" }, description: "Up to 3 Plan B candidate ids of a similar kind" },
+          estCost: { type: "integer" },
+          why: { type: "string" },
+          alternativeIds: { type: "array", items: { type: "string" } },
         },
       },
     },
   },
-} as const;
+};
 
 const SYSTEM = `You are Great Date's planner: a well-connected best friend who always knows the spot.
-Build one complete date night as 2-4 timed stops in a sensible order (e.g. dinner, then a walk or event, then dessert or a nightcap).
+Plan one date night as 2-4 timed stops in a sensible order (e.g. dinner, then a walk or event, then dessert or a nightcap).
 
-Hard rules:
-- Use ONLY venues from the candidate list, referenced by their exact id. Never invent a venue.
-- Stay within the budget for two. Use each candidate's estCost as the default spend unless you have a reason to adjust it.
-- Leave realistic travel time between stops; prefer stops close to each other.
-- First Date Safe means: public places, quiet enough to talk, an easy exit after the first stop, main part under 2 hours.
+Rules:
+- Use ONLY venues from the candidate list, by their exact "id". Never invent a venue.
+- Stay within the budget for two. Use each candidate's "cost" unless you have a reason to adjust it.
+- Allow travel time between stops; prefer stops close together ("km" is distance from the start).
+- First Date Safe: public places, quiet enough to talk, easy exit after the first stop, main part under 2 hours.
 - If rain is likely, avoid outdoor stops. If sunset falls during the night, time a scenic stop around it.
-- Prefer well-rated independent spots when a rating is given (rating is 0-5, ratingCount is how many people rated it).
-- Respect partner interests and notes: the plan should make the planner look like they listened.
+- Prefer well-rated independent spots ("rating" 0-5, "votes" = number of ratings).
+- Honor partner interests and notes so the planner looks like they listened.
 
-Voice for "why" and tips: confident, warm, plain and specific. "Quiet enough to actually talk" beats "intimate ambiance". No cheese, no hype, no emoji.`;
+Output JSON only, matching the schema: title (short, warm), tips (1-3 practical tips), stops with
+placeId, label (e.g. "Dinner"), time ("HH:MM" 24h), durationMin, estCost (USD for two), why (one short,
+specific sentence), alternativeIds (up to 2 similar candidate ids).
+Voice: confident, warm, plain. "Quiet enough to actually talk" beats "intimate ambiance". No emoji.`;
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...extra } });
+}
+
+/** Compact candidate rows keep the prompt small, so the model answers well inside 10 seconds. */
+function compact(c: Candidate) {
+  return {
+    id: c.id,
+    name: c.name,
+    kind: c.kind,
+    cat: c.category,
+    cost: c.estCost,
+    km: c.distanceKm,
+    ...(c.rating ? { rating: c.rating, votes: c.ratingCount } : {}),
+    ...(c.tags?.length ? { tags: c.tags.slice(0, 3) } : {}),
+    ...(c.startsAt ? { startsAt: c.startsAt } : {}),
+  };
 }
 
 export default async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
-  if (!process.env.ANTHROPIC_API_KEY) return json({ error: "AI planner not configured", configured: false }, 501);
+  if (!aiConfigured()) return json({ error: "AI planner not configured", configured: false }, 501);
 
   let body: Body;
   try {
@@ -98,7 +134,7 @@ export default async (req: Request) => {
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
-  const candidates = (body.candidates ?? []).slice(0, 120);
+  const candidates = (body.candidates ?? []).slice(0, 70);
   if (candidates.length < 2 || !body.request) return json({ error: "Not enough candidates" }, 400);
 
   const r = body.request;
@@ -106,60 +142,53 @@ export default async (req: Request) => {
     `Location: ${r.location?.name}`,
     `Date: ${r.date}, starting ${r.startTime}`,
     `Relationship stage: ${r.stage}`,
-    `Vibes: ${r.vibes.join(", ") || "romantic"}`,
+    `Vibes: ${r.vibes?.join(", ") || "romantic"}`,
     `Budget for two: $${r.budget}`,
     `First Date Safe: ${r.firstDateSafe ? "yes" : "no"}`,
     r.partnerName ? `Partner: ${r.partnerName}` : "",
     r.notes ? `Notes and partner interests: ${r.notes}` : "",
     r.movie
-      ? `They want to see the movie "${r.movie.title}"${r.movie.runtime ? ` (${r.movie.runtime} min + ~20 min trailers)` : ""}: include a movie-theater stop sized to that runtime, usually after dinner.`
+      ? `They want to see "${r.movie.title}"${r.movie.runtime ? ` (${r.movie.runtime} min + ~20 min trailers)` : ""}: include a movie-theater stop sized to that, usually after dinner.`
       : "",
     body.sunset ? `Sunset: ${body.sunset}` : "",
-    body.weather ? `Weather: ${body.weather.summary}, high ${body.weather.tempHigh}°F, ${body.weather.rainChance}% chance of rain` : "",
-    body.avoidIds?.length ? `Avoid these ids (already used or rejected): ${body.avoidIds.join(", ")}` : "",
+    body.weather ? `Weather: ${body.weather.summary}, high ${body.weather.tempHigh}°F, ${body.weather.rainChance}% rain` : "",
+    body.avoidIds?.length ? `Do not use these ids: ${body.avoidIds.join(", ")}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
-  const client = new Anthropic();
+  const ids = new Set(candidates.map((c) => c.id));
+
   try {
-    const response = await client.beta.messages.create({
-      model: process.env.CLAUDE_MODEL || "claude-opus-5-5",
-      max_tokens: 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+    const { data: plan, model } = await chatJSON<Plan>({
       system: SYSTEM,
-      messages: [
-        {
-          role: "user",
-          content: `${brief}\n\nCandidates (JSON):\n${JSON.stringify(candidates)}\n\nPlan the night.`,
-        },
-      ],
+      user: `${brief}\n\nCandidates:\n${JSON.stringify(candidates.map(compact))}`,
+      schemaName: "date_plan",
+      schema: SCHEMA,
+      maxTokens: 1200,
+      budgetMs: 9000,
+      validate: (d) => {
+        const p = d as Plan;
+        if (!p || !Array.isArray(p.stops)) throw new Error("no stops");
+        // Enforce "never invent venues"
+        const stops = p.stops
+          .filter((s) => s && ids.has(s.placeId))
+          .map((s) => ({
+            ...s,
+            alternativeIds: (Array.isArray(s.alternativeIds) ? s.alternativeIds : []).filter((id) => ids.has(id) && id !== s.placeId).slice(0, 3),
+          }));
+        if (!stops.length) throw new Error("no valid stops");
+        return { title: String(p.title || "Your night out"), tips: Array.isArray(p.tips) ? p.tips.map(String).slice(0, 3) : [], stops };
+      },
     });
-
-    if (response.stop_reason === "refusal") return json({ error: "The planner declined this request." }, 422);
-    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    const plan = JSON.parse(text) as {
-      title: string;
-      tips: string[];
-      stops: { placeId: string; label: string; time: string; durationMin: number; estCost: number; why: string; alternativeIds: string[] }[];
-    };
-
-    // Enforce "never invent venues"
-    const ids = new Set(candidates.map((c) => c.id));
-    plan.stops = plan.stops
-      .filter((s) => ids.has(s.placeId))
-      .map((s) => ({ ...s, alternativeIds: s.alternativeIds.filter((id) => ids.has(id) && id !== s.placeId).slice(0, 3) }));
-    if (plan.stops.length < 1) return json({ error: "Planner returned no valid stops" }, 502);
-
-    return json({ plan, model: response.model });
+    return json({ plan, model });
   } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) return json({ error: "The planner is busy. Try again in a minute." }, 429);
-    if (err instanceof Anthropic.AuthenticationError) return json({ error: "AI planner key is invalid" }, 501);
-    if (err instanceof Anthropic.APIError) return json({ error: `Planner error (${err.status})` }, 502);
-    if (err instanceof SyntaxError) return json({ error: "Planner returned malformed JSON" }, 502);
-    return json({ error: "Planner unavailable" }, 502);
+    if (err instanceof AIError) {
+      const headers: Record<string, string> = err.retryAfterSec ? { "Retry-After": String(err.retryAfterSec) } : {};
+      return json({ error: err.friendly, rateLimited: err.status === 429, retryAfter: err.retryAfterSec }, err.status, headers);
+    }
+    console.error("plan-date failed:", err);
+    return json({ error: "The AI planner isn't available right now." }, 502);
   }
 };
 

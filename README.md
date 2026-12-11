@@ -16,7 +16,7 @@ and a Plan B.
 | Landing page (hero, pain-point hooks, how it works, review marquee, ideas bento) | ✅ |
 | **Date Builder Wizard**: stage → vibe (+ First Date Safe, partner interests) → budget, date and time → location | ✅ |
 | **Planner**: real OpenStreetMap venues, weather and sunset aware, budget aware, "don't repeat" memory | ✅ works with no keys |
-| **AI planner** (Claude, Netlify Function) that only picks from real candidates, with automatic fallback | ✅ needs `ANTHROPIC_API_KEY` |
+| **AI planner** (OpenRouter free models via a Netlify Function) that only picks from real candidates. Has a fallback model, handles 429s, and falls back to the built-in planner | ✅ needs `OPENROUTER_API_KEY` |
 | **Itinerary timeline**: travel times, Plan B swaps, reorder or remove, budget meter, actual spend | ✅ |
 | Make it cheaper · Surprise me (regenerate) · Add to calendar (.ics) · Share link · Full route | ✅ |
 | **Explore**: restaurants, bars, dessert, culture, activities and date spots with filters | ✅ |
@@ -26,7 +26,7 @@ and a Plan B.
 | Events (Ticketmaster) | ✅ needs key |
 | **Movie night** (Ideas tab): in theaters, coming soon, streaming, moods, trailers, "dinner + this movie" plans | ✅ needs TMDB key |
 | **Community reviews** built for dates (romance, noise, first-date friendly, worth it, spend) | ✅ on-device; shared with Supabase |
-| AI moderation of reviews | ✅ needs Supabase + Anthropic |
+| AI moderation of reviews | ✅ needs Supabase + OpenRouter |
 | Date ideas library · Saved and past dates · "How was it?" · Favorites | ✅ |
 | Profile, occasion reminders (anniversary, birthday, monthly date night) | ✅ |
 | Light and dark themes (`greatdate-light` / `greatdate-dark`), reduced motion, a11y focus rings | ✅ |
@@ -46,7 +46,12 @@ across devices, push reminders, photos on reviews, community-submitted spots, an
 npm install
 npm run dev          # http://localhost:5173 (no AI or events; uses the built-in planner)
 ```
-To run the functions too, install the Netlify CLI and use `netlify dev` (http://localhost:8888).
+To run the functions too (AI planner, places, movies…), copy `.env.example` to `.env`, fill in the
+keys you have, then:
+
+```bash
+npx netlify-cli dev      # http://localhost:8888 — site + functions, reads .env
+```
 
 ```bash
 npm run typecheck && npm run lint && npm run build

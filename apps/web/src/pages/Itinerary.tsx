@@ -104,6 +104,12 @@ export default function ItineraryPage() {
       <Confetti fire={confetti} />
       <PlanHeader it={it} />
 
+      {it.notice && (
+        <div className="alert alert-info text-sm" role="status">
+          <span>{it.notice}</span>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <button type="button" className={`btn ${it.saved ? "btn-secondary" : "btn-primary"}`} onClick={save}>
           {it.saved ? <BookmarkSolid className="size-5" /> : <BookmarkIcon className="size-5" />} {it.saved ? "Saved" : "Save this date"}

@@ -116,6 +116,8 @@ export interface Itinerary {
   weather?: WeatherInfo;
   source: "ai" | "local";
   tips: string[];
+  /** Shown when the AI planner was rate-limited or unavailable and the built-in planner stepped in */
+  notice?: string;
   saved?: boolean;
   /** After the date: how it went */
   rating?: number;

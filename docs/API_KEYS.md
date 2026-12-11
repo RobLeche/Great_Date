@@ -9,12 +9,13 @@ For local development, put them in `.env` at the repo root and run `netlify dev`
 
 | Variable | Turns on | Where to get it | Cost |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | AI Date Planner (`/api/plan-date`) and AI review moderation | [console.anthropic.com](https://console.anthropic.com) → API Keys | Pay per use |
-| `CLAUDE_MODEL` | Optional model override (default `claude-opus-5-5`) | n/a | n/a |
+| `OPENROUTER_API_KEY` | AI Date Planner (`/api/plan-date`) and AI review moderation, via OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) | Free models: 20 requests/min and **50/day** (1,000/day once you've bought $10 of credits, ever) |
+| `OPENROUTER_MODEL` | Optional primary model (default `meta/muse-ember-1.1:free`) | n/a | n/a |
+| `OPENROUTER_FALLBACK_MODEL` | Optional second model, tried if the first fails (default `google/gemma-4-31b-it:free`; `none` disables it) | n/a | n/a |
 | `TICKETMASTER_API_KEY` | Local events in Explore and in plans | [developer.ticketmaster.com](https://developer.ticketmaster.com) → My Apps → Consumer Key | Free, 5,000 calls/day |
 | `TMDB_API_KEY` (or `TMDB_READ_TOKEN`) | Movie night (Ideas → Movie night): in theaters, coming soon, new on streaming, trailers, "dinner + this movie" plans | [themoviedb.org](https://www.themoviedb.org/settings/api) → API | Free (commercial use needs an agreement) |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Shared community reviews across all users (otherwise reviews stay on the device) | Supabase project → Settings → API | Free tier |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Lets `/api/moderate-review` publish or reject pending reviews | Supabase project → Settings → API | n/a |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Lets `/api/moderate-review` publish or reject pending reviews (also needs `OPENROUTER_API_KEY`) | Supabase project → Settings → API | n/a |
 
 ## Venue data providers (restaurants, bars, photos, ratings)
 
@@ -71,6 +72,14 @@ table editor.
   **Never** put the service role key or any other secret in a `VITE_` variable.
 - The AI planner can only pick venues from real candidates sent by the app. The function also
   drops any stop whose id isn't one of those candidates.
-- If the AI call fails or times out, the app quietly falls back to the built-in planner.
+- AI calls go browser → `/api/plan-date` (Netlify Function) → OpenRouter. The OpenRouter key only
+  exists on the server (`netlify/lib/openrouter.ts`).
+- Each request tries the primary model, then the fallback model, inside a 9-second budget, because
+  Netlify functions stop at 10 seconds. Reasoning is set to `minimal` so the replies come back quickly.
+- If OpenRouter's free limit is hit (HTTP 429), the visitor still gets a plan from the built-in
+  planner, with a friendly note saying the AI planner is busy. Any other failure falls back the same way.
+- **OpenRouter privacy settings:** free models may only be served by providers that log prompts. If
+  requests fail with "No endpoints found matching your data policy", allow free-model providers in
+  OpenRouter → Settings → Privacy. The prompts contain the date request and venue names, not anyone's name or email.
 - Usage policies: Overpass, Photon and Open-Meteo are free community services. If traffic grows,
   self-host them or move to Foursquare or Geoapify (see `docs/PLAN.md`).

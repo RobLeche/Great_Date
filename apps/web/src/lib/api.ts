@@ -68,7 +68,8 @@ export async function fetchMovie(id: number, region = "US") {
 
 /** Pick a compact, varied candidate list for the AI planner: nearest few per category. */
 function candidatesFor(places: Place[], avoid: Set<string>) {
-  const per: Record<string, number> = { restaurant: 18, bar: 14, cafe: 8, dessert: 8, culture: 10, cinema: 4, activity: 8, scenic: 12, event: 10 };
+  // Kept small (~65) so the AI request finishes well inside Netlify's 10-second limit.
+  const per: Record<string, number> = { restaurant: 14, bar: 10, cafe: 5, dessert: 6, culture: 7, cinema: 3, activity: 5, scenic: 8, event: 7 };
   const byCat = new Map<string, Place[]>();
   for (const p of [...places].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0))) {
     if (avoid.has(p.id)) continue;
@@ -108,7 +109,11 @@ export async function createPlan(req: PlanRequest, opts: PlanOptions = {}): Prom
   if (opts.preferAI !== false) {
     opts.onStatus?.("Finding the quiet corner booth…");
     const ai = await planWithAI(req, ctx.places, day, opts.avoidIds ?? []);
-    if (ai) return ai;
+    if (ai.itinerary) return ai.itinerary;
+    if (ai.notice) {
+      opts.onStatus?.("Lining up the night…");
+      return { ...planLocally(req, ctx), notice: ai.notice };
+    }
   }
   opts.onStatus?.("Lining up the night…");
   return planLocally(req, ctx);
@@ -119,11 +124,12 @@ async function planWithAI(
   places: Place[],
   day: { sunset?: string; weather?: Itinerary["weather"] },
   avoidIds: string[],
-): Promise<Itinerary | null> {
+): Promise<{ itinerary?: Itinerary; notice?: string }> {
   const candidates = candidatesFor(places, new Set(avoidIds));
   const byId = new Map(candidates.map((p) => [p.id, p]));
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 28000);
+  // The function gives up by ~9s (Netlify's limit is 10s); don't wait much longer than that.
+  const timer = setTimeout(() => ctl.abort(), 12000);
   try {
     const res = await fetch("/api/plan-date", {
       method: "POST",
@@ -150,7 +156,16 @@ async function planWithAI(
         })),
       }),
     });
-    if (!res.ok) return null;
+    // AI not configured, or plain `vite` dev with no functions running: fall back quietly.
+    if (res.status === 501 || res.status === 404 || !res.headers.get("content-type")?.includes("json")) return {};
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string; rateLimited?: boolean };
+      return {
+        notice: err.rateLimited
+          ? `${err.error ?? "Our free AI planner is busy right now."} This plan comes from our built-in planner instead.`
+          : "The AI planner didn't answer in time, so this plan comes from our built-in planner.",
+      };
+    }
     const { plan } = (await res.json()) as {
       plan: {
         title: string;
@@ -181,8 +196,8 @@ async function planWithAI(
         },
       ];
     });
-    if (!stops.length) return null;
-    return {
+    if (!stops.length) return { notice: "The AI planner's answer didn't fit, so this plan comes from our built-in planner." };
+    const itinerary: Itinerary = {
       id: uid("it-"),
       title: plan.title,
       summary: summaryFor(stops, req),
@@ -194,8 +209,9 @@ async function planWithAI(
       source: "ai",
       tips: plan.tips.slice(0, 4),
     };
+    return { itinerary };
   } catch {
-    return null;
+    return { notice: "The AI planner didn't answer in time, so this plan comes from our built-in planner." };
   } finally {
     clearTimeout(timer);
   }

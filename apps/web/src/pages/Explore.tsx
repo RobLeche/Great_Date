@@ -7,7 +7,7 @@ import { VenueCard } from "../components/VenueCard";
 import { fetchEvents, fetchMovies, type Movie } from "../lib/api";
 import { formatKm } from "../lib/geo";
 import { CATEGORY_LABEL, estimateCost } from "../lib/overpass";
-import { loadPlaces } from "../lib/places";
+import { dateSpotScore, isDateSpot, loadPlaces } from "../lib/places";
 import { localDate } from "../lib/plans";
 import { useStored, KEYS } from "../lib/storage";
 import type { GeoPoint, Place, PlaceCategory, Profile } from "../lib/types";
@@ -52,10 +52,16 @@ export default function Explore() {
   const list = useMemo(() => {
     const all = [...places, ...events.events];
     return all
-      .filter((p) => (tab === "all" ? p.category !== "event" : p.category === tab))
+      .filter((p) => (tab === "all" ? p.category !== "event" : tab === "scenic" ? isDateSpot(p) : p.category === tab))
       .filter((p) => p.priceLevel <= maxPrice)
       .filter((p) => (p.distanceKm ?? 0) * 0.621371 <= maxMi)
-      .sort((a, b) => (tab === "event" ? (a.startsAt ?? "").localeCompare(b.startsAt ?? "") : (a.distanceKm ?? 0) - (b.distanceKm ?? 0)))
+      .sort((a, b) =>
+        tab === "event"
+          ? (a.startsAt ?? "").localeCompare(b.startsAt ?? "")
+          : tab === "scenic"
+            ? dateSpotScore(b) - dateSpotScore(a)
+            : (a.distanceKm ?? 0) - (b.distanceKm ?? 0),
+      )
       .slice(0, 60);
   }, [places, events.events, tab, maxPrice, maxMi]);
 
@@ -95,6 +101,10 @@ export default function Explore() {
             </div>
           )}
         </>
+      )}
+
+      {loc && tab === "scenic" && (
+        <p className="mt-4 text-sm text-base-content/70">Beaches, views, waterfronts and gardens, plus the most-loved restaurants and bars around you.</p>
       )}
 
       <div className="mt-6">
@@ -153,6 +163,11 @@ export default function Explore() {
                 <p className="mt-6 text-center text-xs text-base-content/50">
                   Showing {list.length} nearby · Venue data from {[...(provider?.split("+") ?? []).map((p) => ({ google: "Google Maps", foursquare: "Foursquare", geoapify: "Geoapify" })[p] ?? p), "OpenStreetMap"].join(", ")}{" "}
                   · Prices marked as estimates until couples report what they spent.
+                  {list.some((p) => p.photos?.[0]?.stock) && (
+                    <>
+                      {" "}· Stock photos from <a className="link" href="https://www.pexels.com" target="_blank" rel="noreferrer">Pexels</a>
+                    </>
+                  )}
                 </p>
               )}
             </>

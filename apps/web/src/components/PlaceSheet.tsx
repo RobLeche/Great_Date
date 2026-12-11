@@ -174,12 +174,15 @@ function Gallery({ place }: { place: Place }) {
           <figure key={ph.url} className="relative w-full shrink-0 snap-center">
             <img
               src={ph.url}
-              alt={`${place.name}, photo ${i + 1} of ${photos.length}`}
+              alt={ph.stock ? `Stock photo representing ${place.kind.toLowerCase()}` : `${place.name}, photo ${i + 1} of ${photos.length}`}
               loading={i === 0 ? "eager" : "lazy"}
               referrerPolicy="no-referrer"
               className="h-56 w-full bg-base-300 object-cover sm:h-64"
               onError={(e) => ((e.currentTarget.parentElement as HTMLElement).style.display = "none")}
             />
+            {ph.stock && (
+              <span className="absolute left-2 bottom-1 rounded bg-black/60 px-1.5 text-[11px] font-medium text-white">Stock photo, not the actual place</span>
+            )}
             {ph.credit && (
               <figcaption className="absolute bottom-1 right-2 rounded bg-black/50 px-1.5 text-[11px] text-white">
                 {ph.creditUrl ? (

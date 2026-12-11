@@ -16,6 +16,8 @@ export type PlaceSource = "osm" | "ticketmaster" | "curated" | "google" | "fours
 
 export interface PlacePhoto {
   url: string;
+  /** Representative stock photo, not the actual venue */
+  stock?: boolean;
   credit?: string;
   creditUrl?: string;
 }
@@ -60,6 +62,7 @@ export interface Place {
   dataBy?: string;
   mapsUrl?: string;
   chain?: boolean;
+  wikidata?: string;
   /** For events: ISO start time and a ticket link */
   startsAt?: string;
   url?: string;

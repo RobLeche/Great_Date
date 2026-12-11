@@ -18,7 +18,7 @@ nwr["amenity"="cafe"]["name"]${a(3000)};out center tags 50;
 nwr["amenity"="cinema"]["name"]${a(10000)};out center tags 15;
 nwr["leisure"~"^(bowling_alley|escape_game|miniature_golf|ice_rink|amusement_arcade|dance)$"]["name"]${a(12000)};out center tags 30;
 (nwr["tourism"="viewpoint"]${a(15000)};nwr["natural"="beach"]["name"]${a(25000)};nwr["tourism"="picnic_site"]["name"]${a(10000)};);out center tags 50;
-nwr["leisure"~"^(park|garden)$"]["name"]${a(6000)};out center tags 50;`;
+(nwr["leisure"="park"]["wikidata"]${a(10000)};nwr["leisure"="park"]["name"~"botanic|lake|beach|waterfront|riverwalk|river|bay|harbou?r|pier|marina|island|state park|regional park|sculpture|japanese|rose garden|overlook|promenade|boardwalk",i]${a(12000)};nwr["leisure"="garden"]["name"]["garden:type"!~"residential|community|private|allotment"]${a(10000)};nwr["man_made"="pier"]["name"]${a(20000)};nwr["leisure"="marina"]["name"]${a(20000)};);out center tags 60;`;
 }
 
 interface OsmElement {
@@ -75,10 +75,15 @@ function classify(t: Record<string, string>): { category: PlaceCategory; kind: s
   if (tour === "viewpoint") return { category: "scenic", kind: "Viewpoint", price: 1, tags: [...tags, "Great at sunset"] };
   if (t.natural === "beach") return { category: "scenic", kind: "Beach", price: 1, tags: [...tags, "Sunset spot"] };
   if (tour === "picnic_site") return { category: "scenic", kind: "Picnic spot", price: 1, tags };
+  if (t.man_made === "pier") return { category: "scenic", kind: "Pier", price: 1, tags: [...tags, "Great at sunset"] };
+  if (lei === "marina") return { category: "scenic", kind: "Marina", price: 1, tags: [...tags, "Waterfront"] };
   if (lei === "park") return { category: "scenic", kind: "Park", price: 1, tags };
   if (lei === "garden") return { category: "scenic", kind: "Garden", price: 1, tags };
   return null;
 }
+
+/** Parks that exist but aren't anyone's idea of a date. */
+const NOT_A_DATE_SPOT = /dog park|dog run|bark park|playground|tot lot|ball ?field|ballpark|sports? (complex|field|park)|athletic|skate ?park|cemetery|retention|pocket park|tennis|softball|baseball|soccer/i;
 
 function address(t: Record<string, string>) {
   const line = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
@@ -112,6 +117,7 @@ function toPlace(el: OsmElement, origin: { lat: number; lon: number }): Place | 
   if (!c) return null;
   const name = t.name ?? (c.kind === "Viewpoint" ? "Scenic lookout" : null);
   if (!name) return null;
+  if (c.category === "scenic" && NOT_A_DATE_SPOT.test(name)) return null;
   return {
     id: `osm-${el.type[0]}${el.id}`,
     name,
@@ -129,6 +135,7 @@ function toPlace(el: OsmElement, origin: { lat: number; lon: number }): Place | 
     tags: c.tags,
     source: "osm",
     photos: osmPhotos(t),
+    wikidata: t.wikidata,
     distanceKm: distanceKm(origin, { lat, lon }),
   };
 }
@@ -136,7 +143,7 @@ function toPlace(el: OsmElement, origin: { lat: number; lon: number }): Place | 
 const memory = new Map<string, Place[]>();
 
 export async function fetchOsmPlaces(lat: number, lon: number, signal?: AbortSignal): Promise<Place[]> {
-  const key = `gd-osm-${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const key = `gd-osm2-${lat.toFixed(2)},${lon.toFixed(2)}`;
   if (memory.has(key)) return memory.get(key)!;
   try {
     const cached = sessionStorage.getItem(key);

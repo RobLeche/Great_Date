@@ -43,6 +43,20 @@ Cost controls built in:
   the visitor's browser. Photos load lazily, only when a card or sheet is on screen.
 - The planner adds a small bonus for highly rated places and a penalty for chains.
 
+## Photos for places without one
+
+Photos come from several sources, in order:
+1. **Google Places** photos, if the venue came from Google.
+2. **Wikimedia Commons** via OpenStreetMap and **Wikidata** (free, no key): real photos of well-known
+   parks, beaches, piers and landmarks.
+3. **Pexels** stock photos (`PEXELS_API_KEY`, free): a photo matched to the kind of place (wine bar,
+   sushi, beach at sunset…). These are always labelled **"Stock"** / "Stock photo, not the actual
+   place", with photographer credit, as Pexels requires.
+
+| Variable | Get it | Free allowance |
+|---|---|---|
+| `PEXELS_API_KEY` | [pexels.com/api](https://www.pexels.com/api/) → sign up → **Your API key** | 200 requests/hour, 20,000/month. The site uses a fixed list of about 30 topics, cached for a week, so it needs only a few dozen requests a week |
+
 ## Supabase setup (optional)
 1. Create a project and enable **Anonymous sign-ins** (Authentication → Providers).
 2. Run `supabase/migrations/20261210000000_init.sql` in the SQL editor, or run `supabase db push`.

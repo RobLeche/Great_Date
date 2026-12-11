@@ -46,6 +46,7 @@ interface Place {
   dataBy?: string;
   mapsUrl?: string;
   chain?: boolean;
+  wikidata?: string;
 }
 
 const RADIUS_M = 6000;
@@ -317,14 +318,12 @@ async function fromFoursquare(key: string, lat: number, lon: number, premium: bo
 /* ------------------------------ Geoapify Places ------------------------------ */
 const GEOAPIFY_VENUES =
   "catering.restaurant,catering.bar,catering.pub,catering.cafe,catering.ice_cream,entertainment.museum,entertainment.culture,entertainment.cinema,entertainment.bowling_alley";
-// Scenic spots too, as a backup for when the free OpenStreetMap server is busy.
-const GEOAPIFY_SCENIC = "beach,leisure.park,tourism.attraction.viewpoint";
+// Beaches and viewpoints too (not every neighborhood park), as a backup for when OpenStreetMap is busy.
+const GEOAPIFY_SCENIC = "beach,tourism.attraction.viewpoint";
 
 function geoapifyScenic(cats: string): { kind: string; tags: string[] } | null {
   if (/\bbeach\b/.test(cats)) return { kind: "Beach", tags: ["Sunset spot"] };
   if (/viewpoint/.test(cats)) return { kind: "Viewpoint", tags: ["Great at sunset"] };
-  if (/leisure\.park\.garden|garden/.test(cats)) return { kind: "Garden", tags: [] };
-  if (/leisure\.park/.test(cats)) return { kind: "Park", tags: [] };
   return null;
 }
 
@@ -341,6 +340,7 @@ interface GeoFeature {
     contact?: { phone?: string };
     catering?: { cuisine?: string };
     brand?: string;
+    wiki_and_media?: { wikidata?: string; image?: string };
     datasource?: { raw?: Record<string, string> };
   };
 }
@@ -374,6 +374,7 @@ async function fromGeoapify(key: string, lat: number, lon: number): Promise<Plac
           website: p.website,
           openingHours: p.opening_hours,
           tags: scenic.tags,
+          wikidata: p.wiki_and_media?.wikidata ?? p.datasource?.raw?.wikidata,
           source: "geoapify",
           dataBy: "Geoapify · OpenStreetMap",
         },
@@ -401,6 +402,7 @@ async function fromGeoapify(key: string, lat: number, lon: number): Promise<Plac
         openingHours: p.opening_hours,
         tags: p.brand ? ["Chain"] : [],
         chain: !!p.brand,
+        wikidata: p.wiki_and_media?.wikidata ?? p.datasource?.raw?.wikidata,
         source: "geoapify",
         dataBy: "Geoapify · OpenStreetMap",
       },

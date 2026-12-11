@@ -1,6 +1,7 @@
 import type { Place } from "./types";
 import { distanceKm } from "./geo";
 import { fetchOsmPlaces } from "./overpass";
+import { enrichPhotos } from "./photos";
 
 /**
  * All venues for an area: rich data (Google / Foursquare / Geoapify, via /api/places) when a key
@@ -68,10 +69,33 @@ export async function loadPlaces(lat: number, lon: number, signal?: AbortSignal)
     if (dup) {
       dup.tags = [...new Set([...dup.tags, ...o.tags])];
       dup.photos ??= o.photos;
+      dup.wikidata ??= o.wikidata;
       dup.cuisine ??= o.cuisine;
     } else merged.push(o);
   }
+  await enrichPhotos(merged);
   const set = { places: merged, provider: richSet.provider };
   memory.set(key, set);
   return set;
+}
+
+/**
+ * "Date spots": real scenic spots plus the most-loved date venues nearby
+ * (highly rated with lots of ratings, rooftops, wine and cocktail bars).
+ */
+export function isDateSpot(p: Place) {
+  if (p.category === "scenic") return true;
+  if (!["restaurant", "bar", "dessert", "cafe", "culture"].includes(p.category) || p.chain) return false;
+  if (p.tags.includes("Rooftop")) return true;
+  const r = p.rating ?? 0;
+  const n = p.ratingCount ?? 0;
+  if ((p.kind === "Wine bar" || p.kind === "Cocktail bar") && (r === 0 || r >= 4.3)) return true;
+  return r >= 4.5 && n >= 150;
+}
+
+/** Ranking for the Date spots list: well-loved and nearby first, real photos help. */
+export function dateSpotScore(p: Place) {
+  const quality = p.rating ? p.rating + Math.min(Math.log10((p.ratingCount ?? 1) + 1), 4) * 0.25 : p.category === "scenic" ? 4.7 : 4.3;
+  const photo = p.photos?.some((ph) => !ph.stock) ? 0.3 : 0;
+  return quality + photo - (p.distanceKm ?? 0) * 0.08;
 }

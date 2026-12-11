@@ -161,6 +161,12 @@ export function planLocally(req: PlanRequest, ctx: PlanContext): Itinerary {
   for (const slot of slots) {
     const cap = slot.share * req.budget * 1.15;
     let pool = ctx.places.filter((p) => slot.categories.includes(p.category) && !used.has(p.id) && (!slot.filter || slot.filter(p)));
+    if (!pool.length && slot.categories.includes("scenic")) {
+      // No real date spot nearby (we skip ordinary neighborhood parks): swap in dessert or a gallery.
+      slot.label = "Stroll and a sweet stop";
+      slot.categories = ["dessert", "culture", "cafe"];
+      pool = ctx.places.filter((p) => slot.categories.includes(p.category) && !used.has(p.id));
+    }
     if (!pool.length) continue;
     const affordable = pool.filter((p) => estimateCost(p) <= Math.max(cap, 1));
     if (affordable.length >= 2) pool = affordable;
@@ -178,7 +184,7 @@ export function planLocally(req: PlanRequest, ctx: PlanContext): Itinerary {
         if (p.website) s += 0.3; // a little more established
         if (p.rating != null) s += (p.rating - 4) * 1.5 * Math.min(1, (p.ratingCount ?? 20) / 50); // well-loved spots
         if (p.chain) s -= 1.5; // date nights skew local
-        if (p.photos?.length) s += 0.2;
+        if (p.photos?.some((ph) => !ph.stock)) s += 0.2;
         return { p, s, km };
       })
       .sort((a, b) => b.s - a.s);

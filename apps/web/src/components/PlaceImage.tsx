@@ -14,15 +14,21 @@ export function PlaceImage({ place, className = "", rounded = "rounded-xl" }: { 
     );
   }
   return (
-    <img
-      src={photo.url}
-      alt={`Photo of ${place.name}`}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`shrink-0 bg-base-300 object-cover ${rounded} ${className}`}
-    />
+    <span className={`relative block shrink-0 overflow-hidden ${rounded} ${className}`}>
+      <img
+        src={photo.url}
+        alt={photo.stock ? `Stock photo representing ${place.kind.toLowerCase()}` : `Photo of ${place.name}`}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="size-full bg-base-300 object-cover"
+        title={photo.stock ? "Stock photo, not the actual place" : undefined}
+      />
+      {photo.stock && (
+        <span className="absolute bottom-0.5 left-0.5 rounded bg-black/55 px-1 text-[9px] font-medium uppercase tracking-wide text-white">Stock</span>
+      )}
+    </span>
   );
 }
 

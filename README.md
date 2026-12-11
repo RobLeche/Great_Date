@@ -21,7 +21,8 @@ and a Plan B.
 | Make it cheaper · Surprise me (regenerate) · Add to calendar (.ics) · Share link · Full route | ✅ |
 | **Explore**: restaurants, bars, dessert, culture, activities and date spots with filters | ✅ |
 | **Richer venues**: Google Places / Foursquare / Geoapify (photos, ratings, prices, hours), merged with OSM | ✅ needs one key |
-| Free Wikimedia photos for landmarks and date spots | ✅ |
+| Photos everywhere: Google → Wikimedia/Wikidata (free) → labelled Pexels stock photos | ✅ Pexels needs a free key |
+| **Date spots**: beaches, views, piers, marinas, gardens and well-known parks, plus the most-loved restaurants and bars (no dog parks or ball fields) | ✅ |
 | Events (Ticketmaster) | ✅ needs key |
 | **Movie night** (Ideas tab): in theaters, coming soon, streaming, moods, trailers, "dinner + this movie" plans | ✅ needs TMDB key |
 | **Community reviews** built for dates (romance, noise, first-date friendly, worth it, spend) | ✅ on-device; shared with Supabase |
@@ -36,8 +37,8 @@ across devices, push reminders, photos on reviews, community-submitted spots, an
 ## Stack
 - **Web app:** Vite + React 19 + TypeScript, Tailwind CSS v4 + DaisyUI 5 (brand tokens and themes in
   `apps/web/src/index.css`), Framer Motion, React Router, Heroicons, Inter + DM Serif Display (self-hosted)
-- **API:** Netlify Functions in `netlify/functions/`: `plan-date`, `places`, `place-photo`, `events`, `movies`, `moderate-review`
-- **Data:** OpenStreetMap/Overpass, Wikimedia Commons, Photon, Open-Meteo, SunCalc. Optional: Google Places (New), Foursquare, Geoapify, Ticketmaster, TMDB
+- **API:** Netlify Functions in `netlify/functions/`: `plan-date`, `places`, `place-photo`, `stock-photos`, `events`, `movies`, `moderate-review`
+- **Data:** OpenStreetMap/Overpass, Wikimedia Commons, Wikidata, Photon, Open-Meteo, SunCalc. Optional: Google Places (New), Foursquare, Geoapify, Pexels, Ticketmaster, TMDB
 - **Backend (optional):** Supabase (Postgres + PostGIS + RLS); schema in `supabase/migrations/`
 
 ## Run it locally
@@ -60,7 +61,7 @@ npm run typecheck && npm run lint && npm run build
 ## Repo layout
 ```
 apps/web/              React app (pages, components, lib, data)
-netlify/functions/     plan-date · places · place-photo · events · movies · moderate-review
+netlify/functions/     plan-date · places · place-photo · stock-photos · events · movies · moderate-review
 supabase/migrations/   SQL schema + PostGIS + RLS
 docs/                  PLAN.md · BRAND.md · API_KEYS.md
 ```

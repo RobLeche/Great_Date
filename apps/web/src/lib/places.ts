@@ -13,21 +13,31 @@ export interface PlaceSet {
 
 const memory = new Map<string, PlaceSet>();
 
+const PROVIDERS = ["google", "foursquare", "geoapify"] as const;
+
+async function fetchProvider(provider: string, rlat: string, rlon: string, signal?: AbortSignal) {
+  try {
+    const res = await fetch(`/api/places?lat=${rlat}&lon=${rlon}&provider=${provider}`, { signal });
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return [] as Place[];
+    return ((await res.json()) as { places?: Place[] }).places ?? [];
+  } catch {
+    return [] as Place[];
+  }
+}
+
+/** Ask each provider separately (so free ones are edge-cached), then merge: Google first. */
 async function fetchRich(lat: number, lon: number, signal?: AbortSignal) {
   // Round so nearby searches share the edge cache.
   const rlat = lat.toFixed(2);
   const rlon = lon.toFixed(2);
-  try {
-    const res = await fetch(`/api/places?lat=${rlat}&lon=${rlon}`, { signal });
-    if (!res.ok || !res.headers.get("content-type")?.includes("json")) return { provider: null, places: [] as Place[] };
-    const data = (await res.json()) as { provider?: string | null; places?: Place[] };
-    return {
-      provider: data.provider ?? null,
-      places: (data.places ?? []).map((p) => ({ ...p, distanceKm: distanceKm({ lat, lon }, p) })),
-    };
-  } catch {
-    return { provider: null, places: [] as Place[] };
-  }
+  const lists = await Promise.all(PROVIDERS.map((p) => fetchProvider(p, rlat, rlon, signal)));
+  const places: Place[] = [];
+  const used: string[] = [];
+  lists.forEach((list, i) => {
+    if (list.length) used.push(PROVIDERS[i]);
+    for (const p of list) if (!places.some((m) => isDuplicate(m, p))) places.push({ ...p, distanceKm: distanceKm({ lat, lon }, p) });
+  });
+  return { provider: used.join("+") || null, places };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");

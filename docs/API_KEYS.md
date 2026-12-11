@@ -19,9 +19,11 @@ For local development, put them in `.env` at the repo root and run `netlify dev`
 ## Venue data providers (restaurants, bars, photos, ratings)
 
 OpenStreetMap is always used, and it is the only source for scenic date spots. It also adds free
-Wikimedia photos for landmarks. Add **one** of these keys for richer restaurant and venue data. The
-`/api/places` function uses the first one that's configured (override the order with `PLACES_PROVIDERS`)
-and merges its results with OpenStreetMap.
+Wikimedia photos for landmarks. Add one or more of these keys for richer restaurant and venue data.
+**Every configured provider is used together.** The browser asks each one separately, so free
+providers can be cached, then merges the results with OpenStreetMap. When the same venue comes from
+several sources, the first in this order wins: Google, then Foursquare, then Geoapify. Use
+`PLACES_PROVIDERS` to limit or reorder them.
 
 | Variable | What you get | Free allowance (checked Dec 2026) | Get it |
 |---|---|---|---|
@@ -29,8 +31,9 @@ and merges its results with OpenStreetMap.
 | `FOURSQUARE_API_KEY` | Free tier: names, categories, website, phone, chain flag (no photos or ratings). With `FOURSQUARE_PREMIUM=true`: ratings, price, hours, photos | Basic calls: a free allowance (500 to 10,000 depending on the plan page). **Premium fields are paid from the first call** (about $18.75 per 1,000). An area load uses 2 calls. | [foursquare.com/developers](https://foursquare.com/developers) → create a project → **Service API key** |
 | `GEOAPIFY_API_KEY` | Restaurants, bars, cafés, culture, plus hours, website and cuisine where OpenStreetMap has them. No photos or ratings | **3,000 credits/day free** | [myprojects.geoapify.com](https://myprojects.geoapify.com) → create a project → API key |
 
-**Recommendation:** start with **Geoapify** (free, reliable) or **Google** if you want photos and
-ratings now. Protect your Google key: in Google Cloud, restrict it to the **Places API (New)**. It is
+**Recommendation:** **Google + Geoapify** together. Google supplies photos and ratings for the top
+spots, but it returns at most 20 places per search. Geoapify fills in more venues for free, plus parks,
+beaches and viewpoints if the OpenStreetMap server is busy. Protect your Google key: in Google Cloud, restrict it to the **Places API (New)**. It is
 only used server-side, so don't add website restrictions. Also set a **budget alert** under Billing.
 
 Cost controls built in:

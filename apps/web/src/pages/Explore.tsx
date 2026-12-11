@@ -151,8 +151,8 @@ export default function Explore() {
               </div>
               {list.length > 0 && (
                 <p className="mt-6 text-center text-xs text-base-content/50">
-                  Showing {list.length} nearby · Venue data from {provider === "google" ? "Google Maps" : provider === "foursquare" ? "Foursquare" : provider === "geoapify" ? "Geoapify" : "OpenStreetMap"}
-                  {provider && " and OpenStreetMap"} · Prices marked as estimates until couples report what they spent.
+                  Showing {list.length} nearby · Venue data from {[...(provider?.split("+") ?? []).map((p) => ({ google: "Google Maps", foursquare: "Foursquare", geoapify: "Geoapify" })[p] ?? p), "OpenStreetMap"].join(", ")}{" "}
+                  · Prices marked as estimates until couples report what they spent.
                 </p>
               )}
             </>

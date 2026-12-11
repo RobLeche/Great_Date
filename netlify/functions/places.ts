@@ -4,7 +4,11 @@
  * configured provider, normalized to the app's Place shape. Scenic spots still come from
  * OpenStreetMap in the browser.
  *
- * Provider order (override with PLACES_PROVIDERS="foursquare,geoapify"):
+ * The browser asks each provider separately (?provider=google|foursquare|geoapify) so free
+ * providers can be edge-cached while Google (whose terms forbid storing content) is not; results
+ * are merged in the browser, Google first. Without ?provider, all configured providers are merged here.
+ *
+ * Providers (PLACES_PROVIDERS can limit or reorder them):
  *   google      GOOGLE_PLACES_API_KEY   Ratings, prices, hours, photos. 1,000 free searches/mo on this tier.
  *   foursquare  FOURSQUARE_API_KEY      Free tier: names, categories, website, phone, chain flag.
  *                                       FOURSQUARE_PREMIUM=true adds rating, price, hours, photos (paid per call).
@@ -12,7 +16,7 @@
  */
 import type { Config } from "@netlify/functions";
 
-type Category = "restaurant" | "bar" | "cafe" | "dessert" | "culture" | "activity" | "cinema";
+type Category = "restaurant" | "bar" | "cafe" | "dessert" | "culture" | "activity" | "cinema" | "scenic";
 
 interface Photo {
   url: string;
@@ -311,8 +315,18 @@ async function fromFoursquare(key: string, lat: number, lon: number, premium: bo
 }
 
 /* ------------------------------ Geoapify Places ------------------------------ */
-const GEOAPIFY_CATEGORIES =
+const GEOAPIFY_VENUES =
   "catering.restaurant,catering.bar,catering.pub,catering.cafe,catering.ice_cream,entertainment.museum,entertainment.culture,entertainment.cinema,entertainment.bowling_alley";
+// Scenic spots too, as a backup for when the free OpenStreetMap server is busy.
+const GEOAPIFY_SCENIC = "beach,leisure.park,tourism.attraction.viewpoint";
+
+function geoapifyScenic(cats: string): { kind: string; tags: string[] } | null {
+  if (/\bbeach\b/.test(cats)) return { kind: "Beach", tags: ["Sunset spot"] };
+  if (/viewpoint/.test(cats)) return { kind: "Viewpoint", tags: ["Great at sunset"] };
+  if (/leisure\.park\.garden|garden/.test(cats)) return { kind: "Garden", tags: [] };
+  if (/leisure\.park/.test(cats)) return { kind: "Park", tags: [] };
+  return null;
+}
 
 interface GeoFeature {
   properties: {
@@ -334,7 +348,8 @@ interface GeoFeature {
 async function fromGeoapify(key: string, lat: number, lon: number): Promise<Place[]> {
   const url = (cats: string) =>
     `https://api.geoapify.com/v2/places?categories=${cats}&filter=circle:${lon},${lat},${RADIUS_M}&bias=proximity:${lon},${lat}&limit=200&apiKey=${key}`;
-  let res = await fetch(url(GEOAPIFY_CATEGORIES));
+  let res = await fetch(url(`${GEOAPIFY_VENUES},${GEOAPIFY_SCENIC}`));
+  if (res.status === 400) res = await fetch(url(GEOAPIFY_VENUES));
   if (res.status === 400) res = await fetch(url("catering,entertainment"));
   if (!res.ok) throw new Error(`geoapify ${res.status}`);
   const data = (await res.json()) as { features?: GeoFeature[] };
@@ -343,6 +358,27 @@ async function fromGeoapify(key: string, lat: number, lon: number): Promise<Plac
     if (!p.name) return [];
     const cats = (p.categories ?? []).join(" ");
     if (isStore(p.name) || /commercial\.(supermarket|marketplace|food_and_drink|convenience|department_store)/.test(cats)) return [];
+    const scenic = !/catering|entertainment/.test(cats) ? geoapifyScenic(cats) : null;
+    if (scenic) {
+      return [
+        {
+          id: `geo-${p.place_id}`,
+          name: p.name,
+          category: "scenic",
+          kind: scenic.kind,
+          lat: p.lat,
+          lon: p.lon,
+          address: p.address_line2,
+          priceLevel: 1,
+          priceEstimated: true,
+          website: p.website,
+          openingHours: p.opening_hours,
+          tags: scenic.tags,
+          source: "geoapify",
+          dataBy: "Geoapify · OpenStreetMap",
+        },
+      ];
+    }
     const cuisine = p.catering?.cuisine ?? p.datasource?.raw?.cuisine;
     const c = classify(`${cats.replace(/\./g, " ")} ${cuisine ?? ""}`);
     if (!c) return [];
@@ -373,6 +409,18 @@ async function fromGeoapify(key: string, lat: number, lon: number): Promise<Plac
 }
 
 /* ------------------------------ Handler ------------------------------ */
+const TTL: Record<string, number> = { google: 0, foursquare: 21600, geoapify: 86400 };
+const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+
+function sameVenue(a: Place, b: Place) {
+  const dLat = (a.lat - b.lat) * 111;
+  const dLon = (a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180);
+  if (Math.hypot(dLat, dLon) > 0.15) return false;
+  const x = norm(a.name);
+  const y = norm(b.name);
+  return x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x)));
+}
+
 export default async (req: Request) => {
   const u = new URL(req.url);
   const lat = Math.round(Number(u.searchParams.get("lat")) * 100) / 100;
@@ -387,23 +435,24 @@ export default async (req: Request) => {
     foursquare: env.FOURSQUARE_API_KEY ? () => fromFoursquare(env.FOURSQUARE_API_KEY!, lat, lon, env.FOURSQUARE_PREMIUM === "true") : undefined,
     geoapify: env.GEOAPIFY_API_KEY ? () => fromGeoapify(env.GEOAPIFY_API_KEY!, lat, lon) : undefined,
   };
-  const providers = order.filter((p) => available[p]);
+  const wanted = u.searchParams.get("provider");
+  const providers = order.filter((p) => available[p] && (!wanted || p === wanted));
   if (!providers.length) return new Response(JSON.stringify({ configured: false, places: [] }), { headers: cdnHeaders(3600) });
 
+  const settled = await Promise.allSettled(providers.map((p) => available[p]!()));
+  const merged: Place[] = [];
+  const used: string[] = [];
   const errors: string[] = [];
-  for (const name of providers) {
-    try {
-      const places = await available[name]!();
-      if (places.length) {
-        // Google's terms don't allow storing Places content, so only cache the others at the edge.
-        const ttl = name === "google" ? 0 : name === "foursquare" ? 21600 : 86400;
-        return new Response(JSON.stringify({ configured: true, provider: name, places }), { headers: cdnHeaders(ttl) });
-      }
-    } catch (e) {
-      errors.push((e as Error).message);
-    }
-  }
-  return new Response(JSON.stringify({ configured: true, provider: null, places: [], errors }), { headers: cdnHeaders(0) });
+  settled.forEach((r, i) => {
+    if (r.status === "rejected") return void errors.push((r.reason as Error).message);
+    if (r.value.length) used.push(providers[i]);
+    for (const p of r.value) if (!merged.some((m) => sameVenue(m, p))) merged.push(p);
+  });
+  // Cache only as long as the strictest provider in the response allows (Google: not at all).
+  const ttl = used.length ? Math.min(...used.map((p) => TTL[p])) : 0;
+  return new Response(JSON.stringify({ configured: true, provider: used.join("+") || null, providers: used, places: merged, errors }), {
+    headers: cdnHeaders(ttl),
+  });
 };
 
 export const config: Config = { path: "/api/places" };

@@ -4,6 +4,12 @@ import { GoogleMark, useAuth } from "../components/Auth";
 import { DateMark } from "../components/Logo";
 import { signInWithGoogle } from "../lib/supabase";
 
+// Which browser-side Supabase settings this build is missing (names only, never values).
+const missing = [
+  !import.meta.env.VITE_SUPABASE_URL && "VITE_SUPABASE_URL",
+  !(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) && "VITE_SUPABASE_PUBLISHABLE_KEY",
+].filter(Boolean) as string[];
+
 /** Only allow in-app paths as the post-login destination. */
 export function safeNext(next: string | null) {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/profile";
@@ -47,7 +53,22 @@ export default function Login() {
             Continue with Google
           </button>
         ) : (
-          <div className="alert alert-info mt-6 text-sm">Accounts aren't switched on yet. Everything still works without one.</div>
+          <div className="mt-6 space-y-2 text-left">
+            <div className="alert alert-info text-sm">Accounts aren't switched on yet. Everything else still works without one.</div>
+            <details className="rounded-box bg-base-200 p-3 text-sm">
+              <summary className="cursor-pointer font-medium">Site owner: how to switch accounts on</summary>
+              <p className="mt-2 text-base-content/80">
+                This build of the site didn't include the Supabase browser settings
+                {missing.length > 0 && (
+                  <>
+                    {" "}(missing: <code className="rounded bg-base-100 px-1">{missing.join(", ")}</code>)
+                  </>
+                )}
+                . In Netlify, add them under Site configuration → Environment variables, make sure their scope includes
+                <strong> Builds</strong>, then trigger a new deploy.
+              </p>
+            </details>
+          </div>
         )}
 
         {error && (

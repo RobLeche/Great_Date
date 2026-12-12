@@ -23,7 +23,8 @@ const TABS = [
 
 export function Layout() {
   const loc = useLocation();
-  const { account, configured, ready } = useAuth();
+  const { account } = useAuth();
+  const onAuthPage = loc.pathname === "/login" || loc.pathname.startsWith("/auth/");
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="btn btn-primary btn-sm absolute left-2 top-2 z-[80] -translate-y-20 focus:translate-y-0">
@@ -42,16 +43,21 @@ export function Layout() {
             ))}
           </nav>
           <div className="flex items-center gap-1">
-            <ThemeToggle />
-            {configured && ready && (account ? (
+            {account ? (
               <Link to="/profile" className="btn btn-ghost btn-circle" aria-label={`Your account (${displayName(account)})`}>
                 <Avatar user={account} size={30} />
               </Link>
             ) : (
-              <Link to={`/login?next=${encodeURIComponent(loc.pathname)}`} className="btn btn-ghost btn-sm">
-                Sign in
-              </Link>
-            ))}
+              !onAuthPage && (
+                <Link
+                  to={`/login?next=${encodeURIComponent(loc.pathname)}`}
+                  className="inline-flex min-h-9 items-center rounded-full border border-base-content/20 bg-base-100 px-4 text-sm font-semibold transition-colors hover:border-primary hover:text-primary"
+                >
+                  Sign in
+                </Link>
+              )
+            )}
+            <ThemeToggle />
             <Link to="/plan" className="btn btn-primary btn-sm hidden sm:inline-flex">
               Plan My Date
             </Link>

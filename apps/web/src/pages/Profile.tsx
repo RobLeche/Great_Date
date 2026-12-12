@@ -71,8 +71,7 @@ export default function Profile() {
         <ThemeToggle />
       </div>
 
-      {configured && ready && (
-        <section aria-labelledby="acct-h" className="rounded-box bg-base-100 p-5 shadow-sm">
+      <section aria-labelledby="acct-h" className="rounded-box bg-base-100 p-5 shadow-sm">
           <h2 id="acct-h" className="font-sans text-lg font-semibold">Account</h2>
           {account ? (
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -94,18 +93,25 @@ export default function Profile() {
             </div>
           ) : (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-base-content/70">Sign in with Google to post reviews under your name.</p>
-              <button
-                type="button"
-                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#747775] bg-white px-4 text-sm font-medium text-[#1f1f1f] hover:shadow-md"
-                onClick={() => signInWithGoogle("/profile").catch((e) => toast((e as Error).message, "error"))}
-              >
-                <GoogleMark className="size-4" /> Continue with Google
-              </button>
+              <p className="text-sm text-base-content/70">
+                {ready || !configured ? "Sign in with Google to post reviews under your name." : "Checking your sign-in…"}
+              </p>
+              {configured ? (
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#747775] bg-white px-4 text-sm font-medium text-[#1f1f1f] hover:shadow-md"
+                  onClick={() => signInWithGoogle("/profile").catch((e) => toast((e as Error).message, "error"))}
+                >
+                  <GoogleMark className="size-4" /> Continue with Google
+                </button>
+              ) : (
+                <Link to="/login?next=%2Fprofile" className="btn btn-sm btn-outline rounded-full">
+                  Sign in
+                </Link>
+              )}
             </div>
           )}
         </section>
-      )}
 
       <section aria-labelledby="occ-h" className="space-y-3">
         <h2 id="occ-h" className="text-2xl">Never miss a date</h2>

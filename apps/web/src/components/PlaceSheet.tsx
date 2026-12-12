@@ -10,6 +10,7 @@ import { Price } from "./Price";
 import { StarInput, Stars } from "./Stars";
 import { FavoriteButton, placeEmoji } from "./VenueCard";
 import { useToast } from "./Toast";
+import { displayName, useAuth } from "./Auth";
 
 /** Venue details + date-specific community reviews, as a bottom sheet on mobile. */
 export function PlaceSheet({ place, onClose }: { place: Place | null; onClose: () => void }) {
@@ -204,6 +205,7 @@ function Gallery({ place }: { place: Place }) {
 
 function ReviewForm({ place, onDone }: { place: Place; onDone: (r: Review) => void }) {
   const toast = useToast();
+  const { account } = useAuth();
   const [overall, setOverall] = useState(0);
   const [romance, setRomance] = useState(0);
   const [first, setFirst] = useState(true);
@@ -219,7 +221,7 @@ function ReviewForm({ place, onDone }: { place: Place; onDone: (r: Review) => vo
     if (!overall || !romance) return setErr("Add both ratings so others know what to expect.");
     if (text.trim().length < 10) return setErr("Add a sentence or two. What should the next couple know?");
     setBusy(true);
-    const name = readJSON<Profile | null>(KEYS.profile, null)?.name?.trim();
+    const name = (displayName(account) || readJSON<Profile | null>(KEYS.profile, null)?.name || "").trim();
     const r = await addReview({
       placeId: place.id,
       placeName: place.name,

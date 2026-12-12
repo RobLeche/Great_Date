@@ -59,7 +59,12 @@ Photos come from several sources, in order:
 | `PEXELS_API_KEY` | [pexels.com/api](https://www.pexels.com/api/) → sign up → **Your API key** | 200 requests/hour, 20,000/month. The site uses a fixed list of about 30 topics, cached for a week, so it needs only a few dozen requests a week |
 
 ## Supabase setup (optional)
-1. Create a project and enable **Anonymous sign-ins** (Authentication → Providers).
+1. Create a project and enable **Anonymous sign-ins** (Authentication → Sign In / Providers).
+   For accounts, also enable **Google** there (Google Cloud OAuth client ID and secret; in Google
+   Cloud, the authorized redirect URI is `https://<your-project>.supabase.co/auth/v1/callback`).
+   Then in **Authentication → URL Configuration**, set **Site URL** to your Netlify URL and add these
+   **Redirect URLs**: `https://<your-site>.netlify.app/auth/callback` and, for local testing,
+   `http://localhost:8888/auth/callback`.
 2. Run `supabase/migrations/20261210000000_init.sql` in the SQL editor, or run `supabase db push`.
 3. Add the four Supabase variables above in Netlify.
 

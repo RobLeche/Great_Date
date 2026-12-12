@@ -3,6 +3,7 @@ import { lazy } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
+import { AuthProvider } from "./components/Auth";
 import Home from "./pages/Home";
 const Plan = lazy(() => import("./pages/Plan"));
 const ItineraryPage = lazy(() => import("./pages/Itinerary"));
@@ -12,6 +13,8 @@ const Ideas = lazy(() => import("./pages/Ideas"));
 const Saved = lazy(() => import("./pages/Saved"));
 const Profile = lazy(() => import("./pages/Profile"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const Login = lazy(() => import("./pages/Login"));
+const AuthCallback = lazy(() => import("./pages/AuthCallback"));
 
 const router = createBrowserRouter([
   {
@@ -25,6 +28,8 @@ const router = createBrowserRouter([
       { path: "/ideas", element: <Ideas /> },
       { path: "/saved", element: <Saved /> },
       { path: "/profile", element: <Profile /> },
+      { path: "/login", element: <Login /> },
+      { path: "/auth/callback", element: <AuthCallback /> },
       { path: "*", element: <NotFound /> },
     ],
   },
@@ -33,9 +38,11 @@ const router = createBrowserRouter([
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </AuthProvider>
     </MotionConfig>
   );
 }

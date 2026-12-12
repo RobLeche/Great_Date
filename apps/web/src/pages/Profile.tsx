@@ -1,9 +1,11 @@
 import { TrashIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chip } from "../components/Chip";
 import { LocationInput } from "../components/LocationInput";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { Avatar, displayName, GoogleMark, useAuth } from "../components/Auth";
+import { signInWithGoogle, signOut } from "../lib/supabase";
 import { useToast } from "../components/Toast";
 import { STAGES, VIBES } from "../lib/plans";
 import { KEYS, uid, useStored } from "../lib/storage";
@@ -33,12 +35,18 @@ export function nextOccurrence(o: Occasion, from = new Date()): { date: Date; da
 
 export default function Profile() {
   const toast = useToast();
+  const { account, configured, ready } = useAuth();
   const [stored, setStored] = useStored<P | null>(KEYS.profile, null);
   const [p, setP] = useState<P>(stored ?? EMPTY);
   const [occasions, setOccasions] = useStored<Occasion[]>(KEYS.occasions, []);
   const [occ, setOcc] = useState<Occasion>({ id: "", label: "", date: "", kind: "anniversary" });
 
   const set = <K extends keyof P>(k: K, v: P[K]) => setP((x) => ({ ...x, [k]: v }));
+  // Fill in the first name from the Google account if it's still blank.
+  const accountFirstName = displayName(account).split(" ")[0];
+  useEffect(() => {
+    if (accountFirstName) setP((x) => (x.name ? x : { ...x, name: accountFirstName }));
+  }, [accountFirstName]);
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +70,42 @@ export default function Profile() {
         <h1 className="text-4xl sm:text-5xl">Profile</h1>
         <ThemeToggle />
       </div>
+
+      {configured && ready && (
+        <section aria-labelledby="acct-h" className="rounded-box bg-base-100 p-5 shadow-sm">
+          <h2 id="acct-h" className="font-sans text-lg font-semibold">Account</h2>
+          {account ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Avatar user={account} size={44} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{displayName(account)}</p>
+                <p className="truncate text-sm text-base-content/60">{account.email}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={async () => {
+                  await signOut();
+                  toast("Signed out.", "info");
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-base-content/70">Sign in with Google to post reviews under your name.</p>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#747775] bg-white px-4 text-sm font-medium text-[#1f1f1f] hover:shadow-md"
+                onClick={() => signInWithGoogle("/profile").catch((e) => toast((e as Error).message, "error"))}
+              >
+                <GoogleMark className="size-4" /> Continue with Google
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="occ-h" className="space-y-3">
         <h2 id="occ-h" className="text-2xl">Never miss a date</h2>

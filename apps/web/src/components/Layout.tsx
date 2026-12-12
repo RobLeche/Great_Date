@@ -11,6 +11,7 @@ import { Suspense } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Lockup } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { Avatar, displayName, useAuth } from "./Auth";
 
 const TABS = [
   { to: "/plan", label: "Plan", Icon: SparklesIcon, Active: SparklesSolid },
@@ -22,6 +23,7 @@ const TABS = [
 
 export function Layout() {
   const loc = useLocation();
+  const { account, configured, ready } = useAuth();
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="btn btn-primary btn-sm absolute left-2 top-2 z-[80] -translate-y-20 focus:translate-y-0">
@@ -41,6 +43,15 @@ export function Layout() {
           </nav>
           <div className="flex items-center gap-1">
             <ThemeToggle />
+            {configured && ready && (account ? (
+              <Link to="/profile" className="btn btn-ghost btn-circle" aria-label={`Your account (${displayName(account)})`}>
+                <Avatar user={account} size={30} />
+              </Link>
+            ) : (
+              <Link to={`/login?next=${encodeURIComponent(loc.pathname)}`} className="btn btn-ghost btn-sm">
+                Sign in
+              </Link>
+            ))}
             <Link to="/plan" className="btn btn-primary btn-sm hidden sm:inline-flex">
               Plan My Date
             </Link>

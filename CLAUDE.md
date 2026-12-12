@@ -36,8 +36,12 @@ Voice: confident, warm, plain, specific ("quiet enough to actually talk"), never
   Open-Meteo (weather, sunset), Wikidata/Wikimedia (photos of well-known places).
 - Key client files: `lib/api.ts` (planning pipeline), `lib/planner.ts` (built-in planner, used when AI
   is off/busy), `lib/places.ts` (merging + Date spots ranking), `lib/photos.ts`, `lib/overpass.ts`.
-- Storage: plans, favorites, profile and occasions live in localStorage. Supabase (optional) is used
-  for shared reviews only; schema in `supabase/migrations/`.
+- Storage: plans, favorites, profile and occasions live in localStorage (not synced to accounts yet).
+  Supabase (optional) holds shared reviews; schema in `supabase/migrations/`.
+- Accounts: Google sign-in through Supabase Auth (PKCE). `/login` page, `/auth/callback` finishes the
+  sign-in, `components/Auth.tsx` has `AuthProvider`/`useAuth()` (`account` = real Google user; anonymous
+  sessions are still used for reviews by signed-out visitors). Header shows "Sign in" or the avatar;
+  Profile has an Account section. Reviews by signed-in users use their Google name (first name + initial).
 
 ## AI planner (OpenRouter, not Claude)
 - Env: `OPENROUTER_API_KEY` (required), optional `OPENROUTER_MODEL` (default `meta/muse-ember-1.1:free`),
@@ -80,6 +84,7 @@ mock routes with patterns like `**/overpass**`: they also match the source file 
 ## Open items / ideas
 - Time the "Plans in under a minute" claim; replace sample quotes with real reviews when they exist.
 - Turn on Ticketmaster events once the key is approved.
+- Next for accounts: sync plans/favorites/profile to Supabase so they follow the user across devices.
 - Roadmap (docs/PLAN.md): real showtimes, map view (MapLibre), accounts that sync plans, push
   reminders, photos on reviews, community-submitted spots, Expo mobile app.
 - Known quirk: when Open-Meteo has no data (more than 16 days out), the backup sunset time uses the

@@ -104,7 +104,7 @@ export default function Explore() {
       )}
 
       {loc && tab === "scenic" && (
-        <p className="mt-4 text-sm text-base-content/70">Beaches, views, waterfronts and gardens, plus the most-loved restaurants and bars around you.</p>
+        <p className="mt-4 text-sm text-base-content/70">Beaches, views, waterfronts and gardens, plus the top-rated restaurants and bars around you.</p>
       )}
 
       <div className="mt-6">

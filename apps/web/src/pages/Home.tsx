@@ -26,8 +26,8 @@ export default function Home() {
             Tonight, handled.
           </motion.h1>
           <motion.p {...fade(2)} className="mt-5 max-w-xl text-lg text-cream/90 sm:text-xl">
-            Tell us the vibe, the budget and where you are in your relationship. Get a complete night, step by step, from places real couples
-            actually like.
+            Tell us the vibe, the budget and where you are in your relationship. Get a complete night, step by step, built from real places near
+            you.
           </motion.p>
           <motion.div {...fade(3)} className="mt-8 flex flex-wrap gap-3">
             <Link to="/plan" className="btn btn-lg shimmer border-0 bg-wine text-white shadow-candle hover:bg-wine">
@@ -37,9 +37,6 @@ export default function Home() {
               Browse date ideas
             </Link>
           </motion.div>
-          <motion.p {...fade(4)} className="mt-6 text-sm text-cream/80">
-            One plan. Tonight. Done.
-          </motion.p>
         </div>
       </section>
 
@@ -60,7 +57,7 @@ export default function Home() {
             <p className="text-xs font-medium uppercase tracking-wider text-caramel">Hinge date Thursday</p>
             <h2 className="text-3xl">Stop taking every first date to the same bar.</h2>
             <p className="text-base-content/80">
-              Turn on <strong>First Date Safe</strong> for public, quiet-enough-to-talk spots with an easy exit, plus a "if it's going well" stop that makes
+              Turn on <strong>First Date Safe</strong> for public, quiet-enough-to-talk spots with an easy exit, plus an "if it's going well" stop that makes
               it look like you listened.
             </p>
           </div>
@@ -138,7 +135,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-6xl px-4 pb-16">
         <div className="bg-gd-gradient-soft rounded-3xl p-10 text-center text-cream">
-          <h2 className="text-4xl">You're one minute from a great night.</h2>
+          <h2 className="text-4xl">Plan your next night out.</h2>
           <Link to="/plan" className="btn btn-lg mt-6 border-0 bg-cream text-deep-date hover:bg-cream">
             Plan My Date
           </Link>

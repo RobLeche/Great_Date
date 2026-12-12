@@ -49,7 +49,7 @@ export default function Saved() {
         ) : (
           <div className="rounded-box bg-base-100 p-6 text-center shadow-sm">
             <p>No dates on the calendar yet.</p>
-            <Link to="/plan" className="btn btn-primary mt-3">Plan one in a minute</Link>
+            <Link to="/plan" className="btn btn-primary mt-3">Plan one now</Link>
           </div>
         )}
       </section>

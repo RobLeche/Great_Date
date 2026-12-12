@@ -167,7 +167,7 @@ export default function Profile() {
 
       <section className="rounded-box bg-base-100 p-5 text-sm text-base-content/70 shadow-sm">
         <h2 className="font-sans text-base font-semibold text-base-content">Your data</h2>
-        <p className="mt-1">Plans, favorites and your profile are stored on this device. Nothing is sold, ever.</p>
+        <p className="mt-1">Plans, favorites and your profile are stored on this device. When you use the AI planner, your date details (city, budget and notes) are sent to our AI provider to build the plan.</p>
         <button
           type="button"
           className="btn btn-ghost btn-sm mt-2 text-error"

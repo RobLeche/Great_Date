@@ -231,7 +231,7 @@ export default function Plan() {
             {step === 3 && (
               <div className="space-y-3">
                 <LocationInput value={hasLocation ? req.location : undefined} onChange={(p) => set("location", p)} label="Your city, or where you're traveling" />
-                <p className="text-sm text-base-content/60">On vacation? Put the city you'll be in. We'll find the best local spots.</p>
+                <p className="text-sm text-base-content/60">On vacation? Put the city you'll be in. We'll plan with spots there.</p>
               </div>
             )}
           </motion.section>

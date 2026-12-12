@@ -73,7 +73,7 @@ export const DATE_IDEAS: DateIdea[] = [
   {
     id: "dinner-movie",
     title: "Dinner and a movie, upgraded",
-    blurb: "The classic, but with a better restaurant and dessert after.",
+    blurb: "The classic, with dinner before and dessert after.",
     emoji: "🎬",
     budget: 120,
     stage: "married",

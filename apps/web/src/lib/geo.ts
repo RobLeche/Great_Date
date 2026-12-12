@@ -25,18 +25,48 @@ export function formatKm(km: number) {
 
 interface PhotonFeature {
   geometry: { coordinates: [number, number] };
-  properties: { name?: string; city?: string; state?: string; country?: string; countrycode?: string; type?: string };
+  properties: {
+    name?: string;
+    city?: string;
+    district?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+    countrycode?: string;
+    type?: string;
+  };
 }
 
 function labelFor(p: PhotonFeature["properties"]) {
-  const parts = [p.name, p.city && p.city !== p.name ? p.city : undefined, p.state, p.countrycode === "US" ? undefined : p.country];
+  const parent = p.city && p.city !== p.name ? p.city : p.type === "district" && p.county !== p.name ? p.county : undefined;
+  const parts = [p.name, parent, p.state, p.countrycode === "US" ? undefined : p.country];
   return parts.filter(Boolean).join(", ");
 }
 
-/** Free geocoding via Photon (OpenStreetMap). */
-export async function geocode(query: string, signal?: AbortSignal): Promise<GeoPoint[]> {
-  if (query.trim().length < 2) return [];
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=en`;
+/** Last place we know the user is near, used to rank nearby towns first in suggestions. */
+function biasPoint(): { lat: number; lon: number } | null {
+  try {
+    const raw = sessionStorage.getItem("gd-device-geo") ?? localStorage.getItem("gd-last-geo");
+    return raw ? (JSON.parse(raw) as { lat: number; lon: number }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPoint(p: GeoPoint) {
+  try {
+    localStorage.setItem("gd-last-geo", JSON.stringify({ lat: p.lat, lon: p.lon }));
+  } catch {
+    /* ignore */
+  }
+}
+
+async function photon(query: string, layers: string[], limit: number, signal?: AbortSignal): Promise<GeoPoint[]> {
+  const bias = biasPoint();
+  const url =
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}&lang=en` +
+    layers.map((l) => `&layer=${l}`).join("") +
+    (bias ? `&lat=${bias.lat.toFixed(3)}&lon=${bias.lon.toFixed(3)}&zoom=6&location_bias_scale=0.5` : "");
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error("Couldn't look that place up right now.");
   const data = (await res.json()) as { features: PhotonFeature[] };
@@ -44,6 +74,27 @@ export async function geocode(query: string, signal?: AbortSignal): Promise<GeoP
   return data.features
     .map((f) => ({ name: labelFor(f.properties), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }))
     .filter((p) => p.name && !seen.has(p.name) && seen.add(p.name));
+}
+
+const CITY_LAYERS = ["city", "locality", "district", "county"];
+
+/** Free autocomplete via Photon (OpenStreetMap): cities, towns and neighborhoods first. */
+export async function geocode(query: string, signal?: AbortSignal): Promise<GeoPoint[]> {
+  if (query.trim().length < 2) return [];
+  return photon(query.trim(), CITY_LAYERS, 6, signal);
+}
+
+/** Best single match for typed text: a city/neighborhood if there is one, otherwise any place. */
+export async function resolvePlace(query: string): Promise<GeoPoint | null> {
+  const q = query.trim();
+  if (q.length < 2) return null;
+  const hit = (await photon(q, CITY_LAYERS, 1))[0] ?? (await photon(q, [], 1))[0] ?? null;
+  if (hit) rememberPoint(hit);
+  return hit;
+}
+
+export function rememberChoice(p: GeoPoint) {
+  if (!p.fromDevice) rememberPoint(p);
 }
 
 export async function reverseGeocode(lat: number, lon: number): Promise<string> {
@@ -64,9 +115,21 @@ export function currentPosition(): Promise<GeoPoint> {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude: lat, longitude: lon } = pos.coords;
-        resolve({ lat, lon, name: await reverseGeocode(lat, lon) });
+        try {
+          sessionStorage.setItem("gd-device-geo", JSON.stringify({ lat, lon }));
+        } catch {
+          /* ignore */
+        }
+        resolve({ lat, lon, name: await reverseGeocode(lat, lon), fromDevice: true });
       },
-      () => reject(new Error("We couldn't get your location. Type a city instead.")),
+      (err) =>
+        reject(
+          new Error(
+            err.code === err.PERMISSION_DENIED
+              ? "Location access is off for this site. Type a city instead."
+              : "We couldn't get your location. Type a city instead.",
+          ),
+        ),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     );
   });

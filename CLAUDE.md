@@ -36,9 +36,13 @@ Voice: confident, warm, plain, specific ("quiet enough to actually talk"), never
   Open-Meteo (weather, sunset), Wikidata/Wikimedia (photos of well-known places).
 - Key client files: `lib/api.ts` (planning pipeline), `lib/planner.ts` (built-in planner, used when AI
   is off/busy), `lib/places.ts` (merging + Date spots ranking), `lib/photos.ts`, `lib/overpass.ts`.
+- Location (Plan step 4): an empty box means "use my current location" (browser geolocation); typed text
+  wins over any saved location: a picked suggestion is used as-is, otherwise the text is looked up with
+  Photon (`resolvePlace` in `lib/geo.ts`) when the user presses Plan. Suggestions are limited to cities,
+  towns and neighborhoods and biased toward the user's last known area.
 - Storage: plans, favorites, profile and occasions live in localStorage (not synced to accounts yet).
   Supabase (optional) holds shared reviews; schema in `supabase/migrations/`.
-- Accounts: Google sign-in through Supabase Auth (PKCE). `/login` page, `/auth/callback` finishes the
+- Accounts: Google sign-in through Supabase Auth (PKCE), confirmed working live on 2026-12-12. `/login` page, `/auth/callback` finishes the
   sign-in, `components/Auth.tsx` has `AuthProvider`/`useAuth()` (`account` = real Google user; anonymous
   sessions are still used for reviews by signed-out visitors). Header shows "Sign in" or the avatar;
   Profile has an Account section. Reviews by signed-in users use their Google name (first name + initial).

@@ -33,6 +33,8 @@ export interface GeoPoint {
   name: string;
   lat: number;
   lon: number;
+  /** Came from the browser's location, not something the user typed */
+  fromDevice?: boolean;
 }
 
 export interface Place {

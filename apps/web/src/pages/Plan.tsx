@@ -10,6 +10,7 @@ import { LOADING_LINES } from "../data/seed";
 import { createPlan } from "../lib/api";
 import { defaultRequest, localDate, STAGES, usePlans, VIBES } from "../lib/plans";
 import { readJSON, useStored, KEYS } from "../lib/storage";
+import { currentPosition, resolvePlace } from "../lib/geo";
 import type { MovieRef, PlanRequest, Profile } from "../lib/types";
 
 const STEPS = ["Who's it with?", "What's the vibe?", "Budget & time", "Where?"];
@@ -33,6 +34,10 @@ export default function Plan() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(LOADING_LINES[0]);
   const [error, setError] = useState<string>();
+  // What's in the location box. Empty means "use my current location"; text gets looked up on submit.
+  // A location that came from the device last time starts empty, so it's re-detected instead of reused.
+  const [placeText, setPlaceText] = useState(() => (req.location?.fromDevice || !req.location?.lat ? "" : req.location.name));
+  const [placeLabel, setPlaceLabel] = useState("");
 
   useEffect(() => {
     try {
@@ -51,18 +56,39 @@ export default function Plan() {
 
   const set = <K extends keyof PlanRequest>(k: K, v: PlanRequest[K]) => setReq((r) => ({ ...r, [k]: v }));
   const hasLocation = !!req.location?.name && (req.location.lat !== 0 || req.location.lon !== 0);
-  const canNext = [true, req.vibes.length > 0, req.budget > 0 && !!req.date && !!req.startTime, hasLocation][step];
+  // Step 4 can always submit: an empty box uses the current location, typed text gets looked up.
+  const canNext = [true, req.vibes.length > 0, req.budget > 0 && !!req.date && !!req.startTime, true][step];
 
   const go = (d: 1 | -1) => {
     setDir(d);
     setStep((s) => s + d);
   };
 
+  /** Turn the location box into coordinates: picked suggestion > typed text > device location. */
+  const resolveLocation = async () => {
+    const text = placeText.trim();
+    if (!text) {
+      setPlaceLabel("your area");
+      setStatus("Finding where you are…");
+      return currentPosition(); // throws a friendly message if location access is off
+    }
+    if (hasLocation && req.location.name === text) return req.location; // picked from the list
+    setPlaceLabel(text);
+    setStatus(`Finding ${text}…`);
+    const hit = await resolvePlace(text);
+    if (!hit) throw new Error(`We couldn't find "${text}". Try picking one of the suggestions as you type.`);
+    return hit;
+  };
+
   const submit = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      const it = await createPlan(req, { history: readJSON<string[]>(KEYS.history, []), onStatus: setStatus });
+      const location = await resolveLocation();
+      setPlaceLabel(location.name);
+      const ready = { ...req, location };
+      setReq(ready);
+      const it = await createPlan(ready, { history: readJSON<string[]>(KEYS.history, []), onStatus: setStatus });
       upsert(it);
       navigate(`/date/${it.id}`);
     } catch (e) {
@@ -81,7 +107,7 @@ export default function Plan() {
               {status}
             </motion.p>
           </AnimatePresence>
-          <p className="mt-2 text-sm text-base-content/60">Building your night in {req.location.name}</p>
+          <p className="mt-2 text-sm text-base-content/60">Building your night in {placeLabel || req.location.name}</p>
         </div>
       </div>
     );
@@ -230,8 +256,20 @@ export default function Plan() {
 
             {step === 3 && (
               <div className="space-y-3">
-                <LocationInput value={hasLocation ? req.location : undefined} onChange={(p) => set("location", p)} label="Your city, or where you're traveling" />
-                <p className="text-sm text-base-content/60">On vacation? Put the city you'll be in. We'll plan with spots there.</p>
+                <LocationInput
+                  value={hasLocation ? req.location : undefined}
+                  onChange={(p) => set("location", p)}
+                  onTyping={setPlaceText}
+                  resolveOnEnter={false}
+                  emptyForDevice
+                  label="Your city, or where you're traveling"
+                  placeholder="City or neighborhood"
+                />
+                <p className="text-sm text-base-content/60">
+                  {placeText.trim()
+                    ? "On vacation? Put the city you'll be in. We'll plan with spots there."
+                    : "Leave it empty and we'll use your current location (your browser will ask first)."}
+                </p>
               </div>
             )}
           </motion.section>
